@@ -280,7 +280,9 @@
   <xsl:for-each select="$list">
     <xsl:text>+ PR [[https://qt4cg.org/dashboard/#pr-{.}][#{.}]]: </xsl:text>
     <xsl:sequence select="map:get($issues, .)?title"/>
-    <xsl:text>&#10;</xsl:text>
+    <xsl:text> (</xsl:text>
+    <xsl:sequence select="map:get($issues, .)?user?login"/>
+    <xsl:text>)&#10;</xsl:text>
   </xsl:for-each>
   <xsl:text>&#10;</xsl:text>
 </xsl:function>
