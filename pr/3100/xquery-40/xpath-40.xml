@@ -2246,6 +2246,7 @@ synthesized directly from a relational database, or
 derived by parsing a JSON text or a CSV file. Whatever the origin, XPath 4.0 is defined in terms
 of the <termref def="dt-datamodel">data model</termref>,
 but it does not place any constraints on how XDM instances are constructed.</p>
+               <p>How XDM instances are created from sources other than an Infoset or PSVI is <termref def="dt-implementation-defined">implementation-defined</termref>.</p>
                <p>The remainder of this section is concerned with the common case where XML data is being processed.</p>
                <p>
                   <termdef term="type annotation" id="dt-type-annotation">Each element node and attribute node in an <termref def="dt-data-model-instance">XDM instance</termref> has a <term>type annotation</term> (described in <xspecref spec="DM40" ref="types"/>). 
@@ -2788,6 +2789,7 @@ change from one version of
                   <phrase role="xpath">XPath</phrase> to another. However, the contents of this
 namespace may be extended to include additional error definitions.</p>
                </note>
+               <p>The method by which errors are reported to the external processing environment is <termref def="dt-implementation-defined">implementation-defined</termref>.</p>
             </div3>
             <div3 id="id-handling-dynamic">
                <head>Handling Dynamic Errors</head>
@@ -2949,6 +2951,10 @@ would raise an error because it has an <code nobreak="false">id</code> child who
                   and of predicates in filter expressions, in a way that might allow the processor to raise dynamic
                   errors that the author intended to prevent.
                </change>
+                  <change issue="3070" date="2026-11-11">
+                  Function bodies, lookup expressions and the bindings of quantified expressions
+                  have been added to the list of guarded expressions.
+               </change>
                </changes>
                <p>
                   <termdef id="dt-guarded" term="guarded">An expression <var>E</var> is said to be <term>guarded</term>
@@ -3020,6 +3026,19 @@ would raise an error because it has an <code nobreak="false">id</code> child who
                not prevent reordering of predicates (for example, to take advantage of indexes), but it does require that any
                such reordering must not result in errors that would not otherwise occur.</p>
                   </item>
+                  <item diff="add" at="2026-11-11">
+                     <p>In a <termref def="dt-lookup-expression"/> of the form
+                  <code nobreak="false">
+                           <var>E</var>?<var>KS</var>
+                        </code>, the key specifier <var>KS</var> is guarded by
+                  the existence of at least one item in the result of evaluating <var>E</var>.
+                  For example, <code nobreak="false">()?(1 idiv 0)</code> returns the empty sequence.</p>
+                  </item>
+                  <item diff="add" at="2026-11-11">
+                     <p>The body of an <termref def="dt-inline-func"/>
+                   is guarded by a call of the function.
+                  For example, <code nobreak="false">let $f := fn() { 1 div 0 } return 1</code> must not raise a dynamic error.</p>
+                  </item>
                   <item>
                      <p role="xpath">In a <code nobreak="false">for</code> expression (<nt def="doc-xpath40-ForExpr">ForExpr<!--$spec = xpath40--></nt>) such
                   as <code nobreak="false">for $x in <var>S</var> return <var>E</var>
@@ -3035,6 +3054,9 @@ would raise an error because it has an <code nobreak="false">id</code> child who
                         </code>, the expression 
                   <var>P</var> is guarded by the existence of
                      an item bound to <code nobreak="false">$x</code>.</p>
+                     <p diff="add" at="2026-11-11">If there are several bindings, each binding expression is guarded by the
+                     existence of an item bound in each of the earlier bindings. For example,
+                     <code nobreak="false">some $x in (), $y in 1 idiv 0 satisfies true()</code> must not raise a dynamic error.</p>
                   </item>
                </ulist>
                <p>The fact that an expression is <termref def="dt-guarded"/> does not remove the obligation to report
@@ -6112,6 +6134,10 @@ declare record Particle (
                         <change issue="2933" PR="3016" date="2026-11-03">
                            Integrity constraints can be defined for labeled record types.
                         </change>
+                        <change issue="3102" date="2026-11-22">
+                           A violated integrity constraint raises a dynamic error rather than a type error;
+                           errors raised by the predicate are passed on.
+                        </change>
                      </changes>
                      <p>Object-oriented languages typically ensure the integrity of data through encapsulation: constructors
                      and methods contain procedural code to verify that all attempts to create or modify an object leave it
@@ -6120,8 +6146,9 @@ declare record Particle (
                      declaratively. An integrity constraint is a predicate (written as an XPath 4.0 expression)
                      which must be satisfied for all instances of the record type. Any attempt to construct an instance,
                      whether by using a constructor function, or by coercion or casting, or by using the <code nobreak="false">but with</code>
-                     operator, fails with a dynamic error if the predicate evaluates to false, or if evaluation of the
-                     predicate fails.</p>
+                     operator, fails with a dynamic error <errorref class="DY" code="0157"/> if the
+                     <termref def="dt-ebv"/> of the predicate is false. If evaluation of the predicate
+                     raises an error, that error is raised.</p>
                      <p>
                         <termdef id="dt-integrity-constraint-satisfied" term="satisfied">A map 
                            <var>M</var>
@@ -6134,9 +6161,9 @@ declare record Particle (
                         <p>The predicate is evaluated with a <termref def="dt-singleton-focus"/> 
                            set to a map item whose entries (keys and values)
                      correspond to the entries in the candidate instance.</p>
-                        <p>If the predicate evaluates to false, or if it has no
-                     effective boolean value, or if evaluation fails for any other reason, then the 
-                     constraint is not satisfied.</p>
+                        <p>If the predicate has no effective boolean value, the error raised when computing it
+                     <xerrorref spec="FO40" class="RG" code="0006"/> is raised, rather than
+                     <errorref class="DY" code="0157"/>.</p>
                      </note>
                      <p>For example, the predicate <code nobreak="false">string-length(?isbn) = (10, 13)</code> constrains the <code nobreak="false">?isbn</code>
                      field of a record to have a length that is either ten or thirteen characters.</p>
@@ -8858,24 +8885,26 @@ declare record person(
                         </item>
                         <item>
                            <p>For every field declaration <var>F</var> in <var>R</var>
-                        that is declared <code nobreak="false">static</code>, 
+                        that is declared <code nobreak="false">%fixed</code>,
                               <var>N</var> contains an entry (key/value pair) as follows:</p>
                            <olist>
                               <item>
                                  <p>If <var>J</var> contains an entry <var>E</var> with the <termref def="dt-same-key"/>
-                              value as the name of <var>F</var>, and if <var>J</var> is not already an instance
-                                     of <var>R</var>, then a type error is raised
+                              value as the name of <var>F</var>, and if <var>J</var> is not an instance
+                                     of 
+                                     <var>R</var>,
+                                     then a type error is raised
                                    <errorref class="TY" code="0004"/>.</p>
                               </item>
                               <item>
-                                 <p>Otherwise, an entry whose key is the name of <var>F</var> 
+                                 <p>Otherwise, an entry whose key is the name of <var>F</var>
                                      and whose associated value is the result of evaluating the initializing
-                                     expression of <var>F</var>.</p>
+                                     expression of <var>F</var>, coerced to the declared type of <var>F</var>.</p>
                               </item>
                            </olist>
                         </item>
                         <item>
-                           <p>For every field declaration <var>F</var> in <var>R</var> that is not declared <code nobreak="false">static</code>,
+                           <p>For every field declaration <var>F</var> in <var>R</var> that is not declared <code nobreak="false">%fixed</code>,
                         <var>N</var> contains an entry (key/value pair) as follows:</p>
                            <olist>
                               <item>
@@ -8888,10 +8917,11 @@ declare record person(
                               <item>
                                  <p>Otherwise (if <var>J</var> contains no such entry),
                               an entry whose key is the name of <var>F</var> and whose
-                              associated value is the default value <var>F</var>. The default
-                                    value for a field is the result of evaluating the intializing
-                                    expression if supplied, or the empty sequence otherwise; a type error occurs
-                              if the default value does not match the declared type of <var>F</var>.</p>
+                              associated value is the default value of <var>F</var>. The default
+                                    value for a field is the result of evaluating the initializing
+                                    expression if supplied, coerced to the declared type of <var>F</var>,
+                                    or the empty sequence otherwise; a type error occurs
+                              if the default value is not an instance of the declared type of <var>F</var>.</p>
                               </item>
                            </olist>
                         </item>
@@ -8901,11 +8931,12 @@ declare record person(
                         <errorref class="TY" code="0004"/>.</p>
                         </item>
                         <item>
-                           <p>If <var>R</var> defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> 
+                           <p>If <var>R</var>
+                              defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/>
                               (see <specref ref="id-integrity-constraints"/>)
-                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>, 
-                              otherwise a type error is raised
-                        <errorref class="TY" code="0004"/>.</p>
+                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>,
+                              otherwise a dynamic error is raised
+                        <errorref class="DY" code="0157"/>.</p>
                         </item>
                         <item>
                            <p>The order of entries in <var>N</var> corresponds to the order
@@ -11051,7 +11082,8 @@ At evaluation time, the value of a variable reference is the value to which the 
                as described in <specref ref="id-eval-static-function-call"/> below.</p>
                <p>Similarly, a <termref def="dt-named-function-ref"/> of the form <code nobreak="false">f#N</code> binds to a 
                   <termref def="dt-function-definition"/> in the
-                  static context whose name matches <var>f</var> where <code nobreak="false">MinP ≤ N and MaxP ≥ N</code>.
+                  static context whose name matches <var>f</var> where <code nobreak="false">MinP ≤ N and MaxP ≥ N</code>
+                  <phrase diff="add" at="issue3102">, provided that all parameters after the first <var>N</var> are optional</phrase>.
                The result of evaluating a function reference is a <termref def="dt-function-item"/> which can be called
                using a dynamic function call. Function items are never variadic and their arguments
                are always supplied positionally. For example, the function reference <function>fn:concat#3</function>
@@ -11317,6 +11349,12 @@ At evaluation time, the value of a variable reference is the value to which the 
                            default value expression for that parameter in <var>FD</var>.</p>
                            </item>
                         </olist>
+                        <note diff="add" at="issue3102">
+                           <p>A function definition may include an optional parameter
+                        that is followed by a required parameter. If no value is supplied for such an optional
+                        parameter (either positionally or by keyword), then a value for the required parameter
+                        that follows must be supplied using a keyword argument.</p>
+                        </note>
                      </item>
                      <item>
                         <p>
@@ -12177,7 +12215,8 @@ return $a("A")</eg>
             <phrase diff="add" at="variadicity">More specifically, for a named function reference <code nobreak="false">F#N</code>,
                there must be a <termref def="dt-function-definition"/> in the <termref def="dt-statically-known-function-definitions"/>
                whose name matches <var>F</var>, and whose <termref def="dt-arity-range"/> includes <var>N</var>
-                  </phrase>.
+                  </phrase>
+                  <phrase diff="add" at="issue3102">, and in which all parameters after the first <var>N</var> are optional</phrase>.
                Call this <termref def="dt-function-definition"/>
                   <var>FD</var>.</p>
                <p diff="chg" at="2023-03-11">If <var>FD</var> is
@@ -20456,17 +20495,20 @@ return { $persons/*/* }
             it has an appropriate <term>·jvalue·</term>.</p>
                <p>If <var>R</var> is the label of the left-hand operand, then the effect
             of the expression <code nobreak="false">$A but with $B</code> is equivalent to:</p>
-               <eg xml:space="preserve">map:merge(($A, $B), { 'duplicates': 'use-last' }) coerce as <var>R</var></eg>
+               <eg xml:space="preserve">map:merge((map:remove($A, <var>FF</var>), $B), { 'duplicates': 'use-last' }) coerce as <var>R</var></eg>
+               <p>where <var>FF</var> is the sequence of the names of the fields of <var>R</var> that are
+            declared <code nobreak="false">%fixed</code>.</p>
                <p>That is: the values of the two operands are merged as maps, with the value from the second
-            operand taking precedence in the case of duplicates; the result is then coerced to the record
+            operand taking precedence in the case of duplicates, and with the fixed fields of the first operand
+            removed; the result is then coerced to the record
             type defined by the <termref def="dt-label"/> of the first operand, raising a type error if the result
             cannot be coerced to this record type.
             </p>
                <p>If <var>R</var> is a <termref def="dt-labeled-record-type"/>
                that defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
-                     then the constraint must be <termref def="dt-integrity-constraint-satisfied"/> 
-               by the resulting record, otherwise a type error is raised
-               <errorref class="TY" code="0004"/>.</p>
+                     then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>
+               by the resulting record, otherwise a dynamic error is raised
+               <errorref class="DY" code="0157"/>.</p>
                <p>In effect this means that the keys and values supplied in <var>$B</var> must be
             appropriate for a record of type <var>R</var>; if not, a type error 
                <errorref class="TY" code="0004"/> is raised. The coercion
@@ -20476,7 +20518,9 @@ return { $persons/*/* }
                coerced to an <code nobreak="false">xs:dayTimeDuration</code>.</p>
                <p>The above rules ensure that the <code nobreak="false">but with</code> expression cannot be used
             to override the value of a field in a <termref def="dt-labeled-record-type"/>
-             that is declared as <code nobreak="false">%fixed</code>.</p>
+             that is declared as <code nobreak="false">%fixed</code>: such a field is supplied by the coercion rules,
+             and a type error <errorref class="TY" code="0004"/> is raised if <var>$B</var> contains
+             an entry for it.</p>
                <note>
                   <p>Given a record type with an <xtermref spec="DM40" ref="dt-integrity-constraint"/>, for example (in XQuery):</p>
                   <eg xml:space="preserve">declare record R (x as xs:integer, y as xs:integer) where ?x eq ?y;</eg>
@@ -21563,7 +21607,7 @@ input expression is called the <term>input type</term>. </p>
                         <p>Records are maps, so <var>M0</var> may be a record.</p>
                      </item>
                      <item>
-                        <p>A new map <var>M1</var>is created from <var>M0</var> as follows:</p>
+                        <p>A new map <var>M1</var> is created from <var>M0</var> as follows:</p>
                         <p>For each field <var>F</var> in the definition of the target record type, 
                      if <var>K0</var> is the name of the field (as a string)
                      and <var>ST</var> is the required type of the field, then an entry
@@ -21578,9 +21622,8 @@ input expression is called the <term>input type</term>. </p>
                               and <var>F</var> is declared <code nobreak="false">%fixed</code>:</p>
                                     <ulist>
                                        <item>
-                                          <p>If <var>M0</var> is an instance of the target record type, then the result
-                                    of evaluating the initializing expression of <var>F</var> and coercing it to the
-                                    required type <var>ST</var>;</p>
+                                          <p>If <var>M0</var> is an instance of the target record type, then the result of evaluating the initializing
+                                    expression of <var>F</var> and coercing it to the required type <var>ST</var>;</p>
                                        </item>
                                        <item>
                                           <p>Otherwise, a type error <errorref class="TY" code="0004"/> is raised.</p>
@@ -21616,13 +21659,13 @@ input expression is called the <term>input type</term>. </p>
                      <item>
                         <p>If the target record type is a <termref def="dt-labeled-record-type"/>
                         that defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
-                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>, 
-                        otherwise a type error is raised
-                        <errorref class="TY" code="0004"/>.</p>
+                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>,
+                        otherwise a dynamic error is raised
+                        <errorref class="DY" code="0157"/>.</p>
                      </item>
                      <item>
                         <p>If the target record type is a <termref def="dt-labeled-record-type"/>,
-                  <var>R1</var> is labeled with that record type. Otherwise, <var>R1</var>
+                  <var>M1</var> is labeled with that record type. Otherwise, <var>M1</var>
                   is a map without a label: the entries for fields whose names are keys in <var>M0</var>
                   appear in the order of these keys in <var>M0</var>, even if their values have been cast,
                   followed by the entries for the remaining fields in the order of their declarations.</p>
@@ -24106,6 +24149,7 @@ return string-join($chopped, '; ')
             <p>An XPath 4.0 text is a sequence of <xtermref spec="DM40" ref="dt-character">characters</xtermref>.
     Characters appearing without escaping in source text <rfc2119>must</rfc2119> satisfy the <code nobreak="false">Char</code> production
     in XML 1.0 (specifically, #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]).</p>
+            <p>The version of Unicode that is used to construct expressions is <termref def="dt-implementation-defined">implementation-defined</termref>.</p>
             <p>All keywords are case sensitive. Keywords are not reserved—that is, any <termref def="dt-qname">lexical QName</termref> may duplicate a keyword except as noted in <specref ref="id-reserved-fn-names"/>.</p>
             <p diff="add" at="2023-05-22">Tokenizing an input string is a process that follows the following rules:</p>
             <ulist diff="add" at="2023-05-22">
@@ -25360,59 +25404,6 @@ defined.</p>
             </table>
          </div2>
       </div1>
-      <div1 id="id-impl-defined-items">
-         <head>Implementation-Defined Items</head>
-         <p>The following items in this specification 
-  are <termref def="dt-implementation-defined">implementation-defined</termref>:</p>
-         <olist>
-            <item>
-               <p>The version of Unicode that is used to construct expressions.</p>
-            </item>
-            <item>
-               <p>The <termref def="dt-static-collations">statically-known collations</termref>.</p>
-            </item>
-            <item>
-               <p>The <termref def="dt-timezone">implicit timezone</termref>.</p>
-            </item>
-            <item>
-               <p>The circumstances in which <termref def="dt-warning">warnings</termref> are raised, and the ways in which warnings are handled.</p>
-            </item>
-            <item>
-               <p>The method by which errors are reported to the external processing environment.</p>
-            </item>
-            <item>
-               <p>Which version of XML and XML Names (e.g. <bibref ref="XML"/> and <bibref ref="XMLNAMES"/> or <bibref ref="XML1.1"/> and <bibref ref="XMLNAMES11"/>) and which version of XML Schema (e.g. <bibref ref="XMLSchema10"/> or <bibref ref="XMLSchema11"/>) is used for the definitions of primitives such as characters and names, and for the definitions  of operations such as normalization of line endings and normalization of whitespace in attribute values. It is recommended that the latest applicable version be used (even if it is published later than this specification).</p>
-            </item>
-            <item>
-               <p>How XDM instances are created from sources other than an Infoset or PSVI.</p>
-            </item>
-            <item role="xpath">
-               <p>Whether the implementation supports the namespace axis.</p>
-            </item>
-            <item>
-               <p>Whether the type system is based on <bibref ref="XMLSchema10"/> or <bibref ref="XMLSchema11"/>. An implementation that has based its type system on XML Schema 1.0 is not required to support the use of the <code nobreak="false">xs:dateTimeStamp</code> constructor or the use of <code nobreak="false">xs:dateTimeStamp</code> or <code nobreak="false">xs:error</code> as <nt def="prod-xpath40-TypeName">TypeName<!--$spec = xpath40--></nt> in any expression.</p>
-            </item>
-            <item>
-               <p>The signatures of functions provided by the implementation or via an implementation-defined API (see <specref ref="static_context"/>).</p>
-            </item>
-            <item>
-               <p>Any <termref def="dt-environment-variables">environment variables</termref> provided by the implementation.</p>
-            </item>
-            <item>
-               <p>Any rules used for static typing (see <specref ref="id-static-analysis"/>).</p>
-            </item>
-            <item>
-               <p>Any serialization parameters provided by the implementation</p>
-            </item>
-            <item>
-               <p>What error, if any, is returned if an external function’s implementation does not return the declared result type (see <specref ref="id-consistency-constraints"/>).</p>
-            </item>
-         </olist>
-         <note>
-            <p>Additional <termref def="dt-implementation-defined">implementation-defined</termref> 
-  items are listed in <bibref ref="xpath-datamodel-40"/> and <bibref ref="xpath-functions-40"/>.</p>
-         </note>
-      </div1>
       <div1 id="id-references">
          <head>References</head>
          <div2 id="id-normative-references">
@@ -26340,6 +26331,10 @@ It is a static error if the name of a feature in
          type in a <nt def="LocalUnionType">LocalUnionType</nt> is not a 
          <termref def="dt-generalized-atomic-type"/>.</p>
       </error>-->
+            <!--<error spec="XQ" role="xquery" code="0148" class="ST" type="static">
+         <p>It is a <termref def="dt-static-error">static error</termref> if an optional parameter
+            in a function declaration is followed by a parameter that does not have a default value.</p>
+      </error>-->
             <!--<error spec="XQ" role="xquery" code="0150" class="ST" type="static">
          <p> It is a <termref def="dt-static-error">static error</termref> 
             if any of the parameters in a variadic function declaration 
@@ -26356,6 +26351,12 @@ It is a static error if the name of a feature in
             <error spec="XP" code="0154" class="ST" type="static">
                <p>It is a <termref def="dt-static-error">static error</termref> 
             if a <nt def="prod-xpath40-URIQualifiedName">URIQualifiedName<!--$spec = xpath40--></nt> includes a prefix but no URI.</p>
+            </error>
+            <error spec="XP" code="0157" class="DY" type="dynamic">
+               <p>It is a <termref def="dt-dynamic-error">dynamic error</termref> if a map that is
+            constructed as an instance of a <termref def="dt-labeled-record-type"/> does not
+            <termref def="dt-integrity-constraint-satisfied">satisfy</termref> the
+            <xtermref spec="DM40" ref="dt-integrity-constraint"/> of the record type.</p>
             </error>
          </error-list>
       </div1>
@@ -27164,23 +27165,31 @@ It is a static error if the name of a feature in
          <head>Backwards Compatibility</head>
          <div2 id="id-incompatibilities-31">
             <head>Incompatibilities relative to XPath 3.1</head>
-            <p>Comparisons between numeric values of different types (for example <code nobreak="false">xs:double</code>
+            <olist>
+               <item>
+                  <p>Comparisons between numeric values of different types (for example <code nobreak="false">xs:double</code>
     and <code nobreak="false">xs:decimal</code>) may give a different result, because the values will now be compared
     as decimals rather than as doubles. For example, the comparison <code nobreak="false">3.1 = 3.1e0</code> will now return
     false, because the exact value of the <code nobreak="false">xs:double</code> written as <code nobreak="false">3.1e0</code>
     is actually <code nobreak="false">3.100000000000000088817841970012523233890533447265625</code>. This change is made
     to ensure that comparison operations are fully transitive, which is a prerequisite for certain
     sorting and grouping algorithms.</p>
-            <p>In <code nobreak="false">fn:format-integer</code>, certain formatting pictures using a circumflex as a grouping separator might
+               </item>
+               <item>
+                  <p>In <code nobreak="false">fn:format-integer</code>, certain formatting pictures using a circumflex as a grouping separator might
     be interpreted differently in 4.0: for example <code nobreak="false">format-integer(1234, "9^999")</code> would output <code nobreak="false">"1^234"</code>
       in 3.1, but will output <code nobreak="false">"1621"</code> (1234 in base 9) with 4.0. As a workaround, this can be rewritten as 
       <code nobreak="false">format-integer(1234, "0^000")</code>.</p>
-            <p>In XPath 4.0, certain expressions are classified as <termref def="dt-implausible"/>: an example
+               </item>
+               <item>
+                  <p>In XPath 4.0, certain expressions are classified as <termref def="dt-implausible"/>: an example
     is <code nobreak="false">@code/text()</code>, which will always return an empty sequence. A processor may report
     a static error when such expressions are encountered; however, processors are <rfc2119>required</rfc2119>
     to provide a mode of operation in which such expressions are accepted, thus retaining backwards
     compatibility.</p>
-            <p>In expressions that deliver a function item, notably partial function applications, named function references,
+               </item>
+               <item>
+                  <p>In expressions that deliver a function item, notably partial function applications, named function references,
     and the <code nobreak="false">fn:function-lookup</code> function, errors may now be detected at the point where the function item
     is created when they were previously detected at the point where the function item was called. This was underspecified
     in previous versions. For example, the partial function application <code nobreak="false">contains(?, 42)</code> is now required to
@@ -27192,27 +27201,37 @@ It is a static error if the name of a feature in
     evaluation of the named function reference <code nobreak="false">name#0</code> may fail if there is no context value,
     and evaluation of the partial function application <code nobreak="false">matches(?, '(')</code> may fail because the
     regular expression is invalid.</phrase>
-            </p>
-            <p>As explained in <specref ref="id-function-coercion"/>, the fact that coercion rules are now applied
+                  </p>
+               </item>
+               <item>
+                  <p>As explained in <specref ref="id-function-coercion"/>, the fact that coercion rules are now applied
     to global variables and local variable bindings introduces an incompatibility in the case of variables
     whose value is a function item. Previously it was possible to supply a function item that accepted a wider
     range of argument values than those declared in the variable’s type declaration; this is no longer the case.</p>
-            <p diff="add" at="issue2923">The parameter types of function types are now invariant rather than contravariant
+               </item>
+               <item>
+                  <p diff="add" at="issue2923">The parameter types of function types are now invariant rather than contravariant
     (see <specref ref="id-item-subtype-functions"/>). A function item, map or array whose parameter types are more
     general than those of a function type no longer matches that type in <code nobreak="false">instance of</code>,
     <code nobreak="false">treat as</code> and other contexts that use
     <termref def="dt-sequencetype-matching"/>, although it can still be coerced to it.
     For example, <code nobreak="false">fn($x) { $x } instance of fn(xs:integer) as item()*</code> and
     <code nobreak="false">{ "a": 1 } instance of fn(xs:string) as item()*</code> now return false.</p>
-            <p>Use of an unprefixed function name in a function declaration has a different meaning from XQuery 3.1. In
+               </item>
+               <item>
+                  <p>Use of an unprefixed function name in a function declaration has a different meaning from XQuery 3.1. In
     3.1 and previous versions, this declared a function in the <termref def="dt-default-function-namespace"/>
     (which would cause an error unless the default function namespace was explicitly set to something other than
     the <code nobreak="false">fn</code> namespace). In XQuery 4.0, the function name will be in no namespace. The distinction will rarely
     be noticed, because an unprefixed function name in a call of such a function will still work in the same way.
     It could make a difference, however, if a function call uses a prefixed name in which the prefix is explicitly
     bound to the default function namespace.</p>
-            <p>Multiplying or dividing a duration by a number now treats the number as <code nobreak="false">xs:decimal</code> rather than <code nobreak="false">xs:double</code>.
+               </item>
+               <item>
+                  <p>Multiplying or dividing a duration by a number now treats the number as <code nobreak="false">xs:decimal</code> rather than <code nobreak="false">xs:double</code>.
     This may change the precision of the result, and in extreme cases it may trigger errors due to overflow conditions.</p>
+               </item>
+            </olist>
          </div2>
          <div2 id="id-incompatibilities-30">
             <head>Incompatibilities relative to XPath 3.0</head>

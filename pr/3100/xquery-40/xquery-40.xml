@@ -813,6 +813,9 @@ The term URI has been retained in preference to IRI to avoid introducing new nam
                      <termref def="dt-static-context"/>. If there is no such <termref def="dt-namespace-binding"/>
                   then it uses the <termref def="dt-no-namespace-rule"/>.</termdef>
                      </p>
+                     <p role="xquery" diff="add" at="issue3118">In a <termref def="dt-computed-elem-const"/>,
+                     if the <termref def="dt-default-namespace-elements-and-types"/> is <code nobreak="false">fixed</code>,
+                     the <termref def="dt-default-element-namespace-rule"/> is used instead.</p>
                   </item>
                   <item role="xquery">
                      <p>
@@ -2386,6 +2389,7 @@ synthesized directly from a relational database, or
 derived by parsing a JSON text or a CSV file. Whatever the origin, XQuery 4.0 is defined in terms
 of the <termref def="dt-datamodel">data model</termref>,
 but it does not place any constraints on how XDM instances are constructed.</p>
+               <p>How XDM instances are created from sources other than an Infoset or PSVI is <termref def="dt-implementation-defined">implementation-defined</termref>.</p>
                <p>The remainder of this section is concerned with the common case where XML data is being processed.</p>
                <p>
                   <termdef term="type annotation" id="dt-type-annotation">Each element node and attribute node in an <termref def="dt-data-model-instance">XDM instance</termref> has a <term>type annotation</term> (described in <xspecref spec="DM40" ref="types"/>). 
@@ -2981,6 +2985,7 @@ change from one version of <phrase role="xquery">XQuery</phrase>
                    to another. However, the contents of this
 namespace may be extended to include additional error definitions.</p>
                </note>
+               <p>The method by which errors are reported to the external processing environment is <termref def="dt-implementation-defined">implementation-defined</termref>.</p>
             </div3>
             <div3 id="id-handling-dynamic">
                <head>Handling Dynamic Errors</head>
@@ -3141,6 +3146,10 @@ would raise an error because it has an <code nobreak="false">id</code> child who
                   and of predicates in filter expressions, in a way that might allow the processor to raise dynamic
                   errors that the author intended to prevent.
                </change>
+                  <change issue="3070" date="2026-11-11">
+                  Function bodies, lookup expressions and the bindings of quantified expressions
+                  have been added to the list of guarded expressions.
+               </change>
                </changes>
                <p>
                   <termdef id="dt-guarded" term="guarded">An expression <var>E</var> is said to be <term>guarded</term>
@@ -3222,6 +3231,19 @@ would raise an error because it has an <code nobreak="false">id</code> child who
                not prevent reordering of predicates (for example, to take advantage of indexes), but it does require that any
                such reordering must not result in errors that would not otherwise occur.</p>
                   </item>
+                  <item diff="add" at="2026-11-11">
+                     <p>In a <termref def="dt-lookup-expression"/> of the form
+                  <code nobreak="false">
+                           <var>E</var>?<var>KS</var>
+                        </code>, the key specifier <var>KS</var> is guarded by
+                  the existence of at least one item in the result of evaluating <var>E</var>.
+                  For example, <code nobreak="false">()?(1 idiv 0)</code> returns the empty sequence.</p>
+                  </item>
+                  <item diff="add" at="2026-11-11">
+                     <p>The body of an <termref def="dt-inline-func"/>
+                        <phrase role="xquery">or a function declaration</phrase> is guarded by a call of the function.
+                  For example, <code nobreak="false">let $f := fn() { 1 div 0 } return 1</code> must not raise a dynamic error.</p>
+                  </item>
                   <item>
                      <p role="xquery">In a <code nobreak="false">FLWOR</code> expression (<nt def="doc-xquery40-FLWORExpr">FLWORExpr<!--$spec = xquery40--></nt>), an expression
                      that is logically dependent on the tuples in the tuple stream is guarded by the existence
@@ -3240,6 +3262,9 @@ would raise an error because it has an <code nobreak="false">id</code> child who
                         </code>, the expression 
                   <var>P</var> is guarded by the existence of
                      an item bound to <code nobreak="false">$x</code>.</p>
+                     <p diff="add" at="2026-11-11">If there are several bindings, each binding expression is guarded by the
+                     existence of an item bound in each of the earlier bindings. For example,
+                     <code nobreak="false">some $x in (), $y in 1 idiv 0 satisfies true()</code> must not raise a dynamic error.</p>
                   </item>
                </ulist>
                <p>The fact that an expression is <termref def="dt-guarded"/> does not remove the obligation to report
@@ -5608,6 +5633,8 @@ name.</p>
                      Parameter names may be included in a function signature; they are purely
                      documentary.
                   </change>
+                  <change role="xquery" issue="3094" date="2026-11-29">The function assertions <code nobreak="false">%public</code>
+                     and <code nobreak="false">%private</code> are defined.</change>
                </changes>
                <p>A <nt def="doc-xquery40-FunctionType">FunctionType<!--$spec = xquery40--></nt> matches selected <termref def="dt-function-item">function items</termref>,
                   potentially checking their <xtermref spec="DM40" ref="dt-signature">signature</xtermref>
@@ -5753,6 +5780,13 @@ name.</p>
                         <code nobreak="false">fn($x as xs:int, $y as xs:int) as xs:int</code>.</p>
                      </note>
                   </item>
+                  <item role="xquery">
+                     <p>
+                        <code nobreak="false">$F instance of %private fn(*)</code> is true if
+                        <code nobreak="false">$F</code> is a <termref def="dt-function-item"/>
+                        that has a <code nobreak="false">%private</code> annotation.
+    </p>
+                  </item>
                   <item>
                      <p>
                         <code nobreak="false">fn(xs:anyAtomicType) as item()*</code> matches any map, 
@@ -5769,20 +5803,32 @@ name.</p>
     <term>function assertion</term> is a predicate that restricts the
     set of functions matched by a FunctionType. It uses the same
     syntax as <specref ref="id-annotations"/>.</termdef>
-                     XQuery 4.0 does not currently
-    define any function assertions, but future versions may. Other
-    specifications in the XQuery family may also use function
-    assertions in the future.</p>
+                     XQuery 4.0 defines the following function assertions:</p>
+               <ulist role="xquery">
+                  <item>
+                     <p>
+                        <code nobreak="false">%private</code> is satisfied by a <termref def="dt-function-item"/>
+                     whose annotations include a <code nobreak="false">%private</code> annotation.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">%public</code> is satisfied by a <termref def="dt-function-item"/>
+                     whose annotations do not include a <code nobreak="false">%private</code> annotation.</p>
+                  </item>
+               </ulist>
+               <p role="xquery">Other specifications in the XQuery family may define further
+                  function assertions.</p>
                <p role="xquery">If the name of a function assertion is written as a <termref def="dt-qname"/>,
                   then it is expanded using the <termref def="dt-default-annotation-namespace-rule"/>.</p>
                <note role="xquery">
-                  <p>An unprefixed QName used 
-                  within a <termref def="dt-function-assertion"/> is taken to refer to the namespace
-                  <code nobreak="false">http://www.w3.org/2012/xquery</code>. Since this is a 
-                  <termref def="dt-reserved-namespaces">reserved namespace</termref>,
-                  and no assertions are currently defined in this namespace, this means that
-                  in practice, use of an unprefixed QName is always an error.
-               </p>
+                  <p>The function assertions <code nobreak="false">%public</code> and <code nobreak="false">%private</code>
+                     follow the rules for <termref def="dt-public-function">public</termref> and
+                     <termref def="dt-private-function">private functions</termref>:
+                     a function item without a <code nobreak="false">%public</code> or <code nobreak="false">%private</code>
+                     annotation satisfies <code nobreak="false">%public</code>. For example, given the declaration
+                     <code nobreak="false">declare %private function f() { 1 };</code>, the expression
+                     <code nobreak="false">f#0 instance of %private fn(*)</code> returns <code nobreak="false">true</code>, and
+                     <code nobreak="false">count#1 instance of %public fn(*)</code> returns <code nobreak="false">true</code>.</p>
                </note>
                <p role="xquery">Implementations are free to define their own function
     assertions, whose behavior is completely implementation-defined. Implementations may also provide a way for
@@ -5799,7 +5845,8 @@ name.</p>
                </note>
                <note role="xquery">
                   <p>Although function assertions use the same syntax as
-    annotations, they are not directly related to annotations. If an
+    annotations, they are not directly related to annotations,
+    except where this specification says otherwise. If an
     implementation defines the annotation <code nobreak="false">blue</code> and uses it in
     function declarations, there is no guarantee that it will also
     define a function assertion <code nobreak="false">blue</code>, or that a function
@@ -6439,6 +6486,10 @@ declare record Particle (
                         <change issue="2933" PR="3016" date="2026-11-03">
                            Integrity constraints can be defined for labeled record types.
                         </change>
+                        <change issue="3102" date="2026-11-22">
+                           A violated integrity constraint raises a dynamic error rather than a type error;
+                           errors raised by the predicate are passed on.
+                        </change>
                      </changes>
                      <p>Object-oriented languages typically ensure the integrity of data through encapsulation: constructors
                      and methods contain procedural code to verify that all attempts to create or modify an object leave it
@@ -6447,8 +6498,9 @@ declare record Particle (
                      declaratively. An integrity constraint is a predicate (written as an XQuery 4.0 expression)
                      which must be satisfied for all instances of the record type. Any attempt to construct an instance,
                      whether by using a constructor function, or by coercion or casting, or by using the <code nobreak="false">but with</code>
-                     operator, fails with a dynamic error if the predicate evaluates to false, or if evaluation of the
-                     predicate fails.</p>
+                     operator, fails with a dynamic error <errorref class="DY" code="0157"/> if the
+                     <termref def="dt-ebv"/> of the predicate is false. If evaluation of the predicate
+                     raises an error, that error is raised.</p>
                      <p>
                         <termdef id="dt-integrity-constraint-satisfied" term="satisfied">A map 
                            <var>M</var>
@@ -6461,9 +6513,9 @@ declare record Particle (
                         <p>The predicate is evaluated with a <termref def="dt-singleton-focus"/> 
                            set to a map item whose entries (keys and values)
                      correspond to the entries in the candidate instance.</p>
-                        <p>If the predicate evaluates to false, or if it has no
-                     effective boolean value, or if evaluation fails for any other reason, then the 
-                     constraint is not satisfied.</p>
+                        <p>If the predicate has no effective boolean value, the error raised when computing it
+                     <xerrorref spec="FO40" class="RG" code="0006"/> is raised, rather than
+                     <errorref class="DY" code="0157"/>.</p>
                      </note>
                      <p>For example, the predicate <code nobreak="false">string-length(?isbn) = (10, 13)</code> constrains the <code nobreak="false">?isbn</code>
                      field of a record to have a length that is either ten or thirteen characters.</p>
@@ -8623,8 +8675,11 @@ declare record person(
       The judgment <code nobreak="false">subtype-assertions(AnnotationsA, AnnotationsB)</code> determines if <code nobreak="false">AnnotationsA</code> is a subtype of <code nobreak="false">AnnotationsB</code>,
       where <code nobreak="false">AnnotationsA</code> and <code nobreak="false">AnnotationsB</code> are annotation lists from two FunctionTypes.
       It is defined to ignore function assertions in namespaces not understood by the XQuery
-      implementation. For assertions that are understood, their effect on the result
-      of <code nobreak="false">subtype-assertions()</code> is implementation defined.
+      implementation. The function assertions <code nobreak="false">%public</code> and <code nobreak="false">%private</code>
+      cause <code nobreak="false">subtype-assertions()</code> to be false if <code nobreak="false">AnnotationsB</code> contains
+      one of them and <code nobreak="false">AnnotationsA</code> does not contain the same assertion; otherwise,
+      they have no effect on the result. For other assertions that are understood, their effect
+      on the result of <code nobreak="false">subtype-assertions()</code> is implementation defined.
     </p>
                <p>
       The following examples are some possible ways to define <code nobreak="false">subtype-assertions()</code> for some
@@ -9213,24 +9268,27 @@ declare record person(
                         </item>
                         <item>
                            <p>For every field declaration <var>F</var> in <var>R</var>
-                        that is declared <code nobreak="false">static</code>, 
+                        that is declared <code nobreak="false">%fixed</code>,
                               <var>N</var> contains an entry (key/value pair) as follows:</p>
                            <olist>
                               <item>
                                  <p>If <var>J</var> contains an entry <var>E</var> with the <termref def="dt-same-key"/>
-                              value as the name of <var>F</var>, and if <var>J</var> is not already an instance
-                                     of <var>R</var>, then a type error is raised
+                              value as the name of <var>F</var>, and if <var>J</var> is not an instance
+                                     of <phrase role="xquery">a <termref def="dt-base-record-type"/> of</phrase>
+                                    <var>R</var>
+                                    <phrase role="xquery">, directly or indirectly</phrase>,
+                                     then a type error is raised
                                    <errorref class="TY" code="0004"/>.</p>
                               </item>
                               <item>
-                                 <p>Otherwise, an entry whose key is the name of <var>F</var> 
+                                 <p>Otherwise, an entry whose key is the name of <var>F</var>
                                      and whose associated value is the result of evaluating the initializing
-                                     expression of <var>F</var>.</p>
+                                     expression of <var>F</var>, coerced to the declared type of <var>F</var>.</p>
                               </item>
                            </olist>
                         </item>
                         <item>
-                           <p>For every field declaration <var>F</var> in <var>R</var> that is not declared <code nobreak="false">static</code>,
+                           <p>For every field declaration <var>F</var> in <var>R</var> that is not declared <code nobreak="false">%fixed</code>,
                         <var>N</var> contains an entry (key/value pair) as follows:</p>
                            <olist>
                               <item>
@@ -9243,10 +9301,11 @@ declare record person(
                               <item>
                                  <p>Otherwise (if <var>J</var> contains no such entry),
                               an entry whose key is the name of <var>F</var> and whose
-                              associated value is the default value <var>F</var>. The default
-                                    value for a field is the result of evaluating the intializing
-                                    expression if supplied, or the empty sequence otherwise; a type error occurs
-                              if the default value does not match the declared type of <var>F</var>.</p>
+                              associated value is the default value of <var>F</var>. The default
+                                    value for a field is the result of evaluating the initializing
+                                    expression if supplied, coerced to the declared type of <var>F</var>,
+                                    or the empty sequence otherwise; a type error occurs
+                              if the default value is not an instance of the declared type of <var>F</var>.</p>
                               </item>
                            </olist>
                         </item>
@@ -9256,11 +9315,14 @@ declare record person(
                         <errorref class="TY" code="0004"/>.</p>
                         </item>
                         <item>
-                           <p>If <var>R</var> defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> 
+                           <p>If <var>R</var>
+                              <phrase role="xquery"> or any of its
+                              <termref def="dt-base-record-type">base record types</termref>, directly or indirectly,</phrase>
+                              defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/>
                               (see <specref ref="id-integrity-constraints"/>)
-                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>, 
-                              otherwise a type error is raised
-                        <errorref class="TY" code="0004"/>.</p>
+                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>,
+                              otherwise a dynamic error is raised
+                        <errorref class="DY" code="0157"/>.</p>
                         </item>
                         <item>
                            <p>The order of entries in <var>N</var> corresponds to the order
@@ -9433,6 +9495,11 @@ return $f instance of fn(xs:byte) as xs:byte</eg>
                      <p>If <var>F</var> has higher arity than <var>T</var>,
                      a type error is raised <errorref class="TY" code="0004"/>
                      </p>
+                  </item>
+                  <item role="xquery">
+                     <p>If <var>T</var> contains the <termref def="dt-function-assertion"/>
+                        <code nobreak="false">%public</code> or <code nobreak="false">%private</code>, and <var>F</var> does not satisfy it,
+                        a type error is raised <errorref class="TY" code="0004"/>.</p>
                   </item>
                   <item diff="add" at="A">
                      <p>If <var>F</var> has lower arity than <var>T</var>,
@@ -10098,6 +10165,10 @@ return $f(12.3)</eg>
             <p>An <term>atomic type</term> is either a built-in atomic
             type (defined either in the XSD specification or in this specification), or
             it is a user-defined atomic type included in an imported schema.</p>
+            <p role="xquery">Whether the type system is based on <bibref ref="XMLSchema10"/> or <bibref ref="XMLSchema11"/> is <termref def="dt-implementation-defined">implementation-defined</termref>.
+            An implementation that has based its type system on XML Schema 1.0 is not required to support the use of
+            the <code nobreak="false">xs:dateTimeStamp</code> constructor or the use of <code nobreak="false">xs:dateTimeStamp</code> or
+            <code nobreak="false">xs:error</code> as <nt def="prod-xquery40-TypeName">TypeName<!--$spec = xquery40--></nt> in any expression.</p>
             <p>The schema types defined in  <xspecref spec="DM40" ref="types-predefined"/> are summarized below.</p>
             <p role="xquery">The <termref def="dt-is-types">in-scope schema types</termref> in the <termref def="dt-static-context">static context</termref>
             are initialized with certain predefined schema types,
@@ -11404,7 +11475,8 @@ At evaluation time, the value of a variable reference is the value to which the 
                as described in <specref ref="id-eval-static-function-call"/> below.</p>
                <p>Similarly, a <termref def="dt-named-function-ref"/> of the form <code nobreak="false">f#N</code> binds to a 
                   <termref def="dt-function-definition"/> in the
-                  static context whose name matches <var>f</var> where <code nobreak="false">MinP ≤ N and MaxP ≥ N</code>.
+                  static context whose name matches <var>f</var> where <code nobreak="false">MinP ≤ N and MaxP ≥ N</code>
+                  <phrase diff="add" at="issue3102">, provided that all parameters after the first <var>N</var> are optional</phrase>.
                The result of evaluating a function reference is a <termref def="dt-function-item"/> which can be called
                using a dynamic function call. Function items are never variadic and their arguments
                are always supplied positionally. For example, the function reference <function>fn:concat#3</function>
@@ -11672,6 +11744,12 @@ At evaluation time, the value of a variable reference is the value to which the 
                            default value expression for that parameter in <var>FD</var>.</p>
                            </item>
                         </olist>
+                        <note diff="add" at="issue3102">
+                           <p>A function definition may include an optional parameter
+                        that is followed by a required parameter. If no value is supplied for such an optional
+                        parameter (either positionally or by keyword), then a value for the required parameter
+                        that follows must be supplied using a keyword argument.</p>
+                        </note>
                      </item>
                      <item>
                         <p>
@@ -12531,7 +12609,8 @@ return $a("A")</eg>
             <phrase diff="add" at="variadicity">More specifically, for a named function reference <code nobreak="false">F#N</code>,
                there must be a <termref def="dt-function-definition"/> in the <termref def="dt-statically-known-function-definitions"/>
                whose name matches <var>F</var>, and whose <termref def="dt-arity-range"/> includes <var>N</var>
-                  </phrase>.
+                  </phrase>
+                  <phrase diff="add" at="issue3102">, and in which all parameters after the first <var>N</var> are optional</phrase>.
                Call this <termref def="dt-function-definition"/>
                   <var>FD</var>.</p>
                <p diff="chg" at="2023-03-11">If <var>FD</var> is
@@ -23617,17 +23696,21 @@ return { $persons/*/* }
             it has an appropriate <term>·jvalue·</term>.</p>
                <p>If <var>R</var> is the label of the left-hand operand, then the effect
             of the expression <code nobreak="false">$A but with $B</code> is equivalent to:</p>
-               <eg xml:space="preserve">map:merge(($A, $B), { 'duplicates': 'use-last' }) coerce as <var>R</var></eg>
+               <eg xml:space="preserve">map:merge((map:remove($A, <var>FF</var>), $B), { 'duplicates': 'use-last' }) coerce as <var>R</var></eg>
+               <p>where <var>FF</var> is the sequence of the names of the fields of <var>R</var> that are
+            declared <code nobreak="false">%fixed</code>.</p>
                <p>That is: the values of the two operands are merged as maps, with the value from the second
-            operand taking precedence in the case of duplicates; the result is then coerced to the record
+            operand taking precedence in the case of duplicates, and with the fixed fields of the first operand
+            removed; the result is then coerced to the record
             type defined by the <termref def="dt-label"/> of the first operand, raising a type error if the result
             cannot be coerced to this record type.
             </p>
                <p>If <var>R</var> is a <termref def="dt-labeled-record-type"/>
-               that defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
-                     then the constraint must be <termref def="dt-integrity-constraint-satisfied"/> 
-               by the resulting record, otherwise a type error is raised
-               <errorref class="TY" code="0004"/>.</p>
+               that defines<phrase role="xquery">, or has a <termref def="dt-base-record-type"/> that defines,
+               directly or indirectly,</phrase> an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
+                     then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>
+               by the resulting record, otherwise a dynamic error is raised
+               <errorref class="DY" code="0157"/>.</p>
                <p>In effect this means that the keys and values supplied in <var>$B</var> must be
             appropriate for a record of type <var>R</var>; if not, a type error 
                <errorref class="TY" code="0004"/> is raised. The coercion
@@ -23637,7 +23720,9 @@ return { $persons/*/* }
                coerced to an <code nobreak="false">xs:dayTimeDuration</code>.</p>
                <p>The above rules ensure that the <code nobreak="false">but with</code> expression cannot be used
             to override the value of a field in a <termref def="dt-labeled-record-type"/>
-             that is declared as <code nobreak="false">%fixed</code>.</p>
+             that is declared as <code nobreak="false">%fixed</code>: such a field is supplied by the coercion rules,
+             and a type error <errorref class="TY" code="0004"/> is raised if <var>$B</var> contains
+             an entry for it.</p>
                <note>
                   <p>Given a record type with an <xtermref spec="DM40" ref="dt-integrity-constraint"/>, for example (in XQuery):</p>
                   <eg xml:space="preserve">declare record R (x as xs:integer, y as xs:integer) where ?x eq ?y;</eg>
@@ -25513,7 +25598,7 @@ input expression is called the <term>input type</term>. </p>
                         <p>Records are maps, so <var>M0</var> may be a record.</p>
                      </item>
                      <item>
-                        <p>A new map <var>M1</var>is created from <var>M0</var> as follows:</p>
+                        <p>A new map <var>M1</var> is created from <var>M0</var> as follows:</p>
                         <p>For each field <var>F</var> in the definition of the target record type, 
                      if <var>K0</var> is the name of the field (as a string)
                      and <var>ST</var> is the required type of the field, then an entry
@@ -25528,9 +25613,10 @@ input expression is called the <term>input type</term>. </p>
                               and <var>F</var> is declared <code nobreak="false">%fixed</code>:</p>
                                     <ulist>
                                        <item>
-                                          <p>If <var>M0</var> is an instance of the target record type, then the result
-                                    of evaluating the initializing expression of <var>F</var> and coercing it to the
-                                    required type <var>ST</var>;</p>
+                                          <p>If <var>M0</var> is an instance of the target record type<phrase role="xquery">
+                                    or of one of its <termref def="dt-base-record-type">base record types</termref>,
+                                    directly or indirectly</phrase>, then the result of evaluating the initializing
+                                    expression of <var>F</var> and coercing it to the required type <var>ST</var>;</p>
                                        </item>
                                        <item>
                                           <p>Otherwise, a type error <errorref class="TY" code="0004"/> is raised.</p>
@@ -25565,14 +25651,15 @@ input expression is called the <term>input type</term>. </p>
                      </item>
                      <item>
                         <p>If the target record type is a <termref def="dt-labeled-record-type"/>
-                        that defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
-                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>, 
-                        otherwise a type error is raised
-                        <errorref class="TY" code="0004"/>.</p>
+                        that defines<phrase role="xquery">, or has a <termref def="dt-base-record-type"/> that defines,
+                        directly or indirectly,</phrase> an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
+                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>,
+                        otherwise a dynamic error is raised
+                        <errorref class="DY" code="0157"/>.</p>
                      </item>
                      <item>
                         <p>If the target record type is a <termref def="dt-labeled-record-type"/>,
-                  <var>R1</var> is labeled with that record type. Otherwise, <var>R1</var>
+                  <var>M1</var> is labeled with that record type. Otherwise, <var>M1</var>
                   is a map without a label: the entries for fields whose names are keys in <var>M0</var>
                   appear in the order of these keys in <var>M0</var>, even if their values have been cast,
                   followed by the entries for the remaining fields in the order of their declarations.</p>
@@ -27645,7 +27732,10 @@ return (
             </note>
             <p diff="add" at="A">If the schema import declaration specifies <code nobreak="false">default element namespace</code>
       then the prolog must not contain a <termref def="dt-namespace-declaration">namespace declaration</termref>
-      that specifies <code nobreak="false">default element namespace</code> or <code nobreak="false">default type namespace</code>.</p>
+      that specifies <code nobreak="false">default element namespace</code> or <code nobreak="false">default type namespace</code>.
+      <phrase diff="add" at="issue3118">The target namespace is also bound to the zero-length prefix
+      in the <termref def="dt-static-namespaces"/>.</phrase>
+            </p>
             <p diff="add" at="2023-10-16">If the keyword <code nobreak="false">"fixed"</code>, is present, the 
       <termref def="dt-default-namespace-elements-and-types"/> is fixed throughout the module,
       and is not affected by default namespace declarations (<code nobreak="false">xmlns=""</code>) appearing
@@ -28080,6 +28170,9 @@ return $node/xx:bing
         an explicit default function namespace declaration: if a default function namespace has been
         declared, unprefixed function names always refer to functions in that namespace.
       </change>
+               <change issue="3118" date="2026-11-29">
+        A default element namespace binds the zero-length prefix; if fixed, it applies to computed element names.
+      </change>
             </changes>
             <scrap headstyle="show">
                <prod id="doc-xquery40-DefaultNamespaceDecl">
@@ -28126,7 +28219,9 @@ return $node/xx:bing
                <ulist>
                   <item>
                      <p>A namespace URI. This namespace will typically be used for unprefixed names appearing
-            where an element or type name is expected.</p>
+            where an element or type name is expected. <phrase diff="add" at="issue3118">It is also bound
+            to the zero-length prefix in the <termref def="dt-static-namespaces"/>.</phrase>
+                     </p>
                   </item>
                   <item>
                      <p>The empty string <code nobreak="false">""</code>. In this case unprefixed names appearing where
@@ -29069,6 +29164,11 @@ local:summary(doc("acme_corp.xml")//employee[location = "Denver"])</eg>
             </div3>
             <div3 id="id-function-parameters">
                <head>Function Parameters</head>
+               <changes>
+                  <change issue="3102" PR="3103" date="2026-11-25">
+          An optional parameter may be followed by a required parameter.
+        </change>
+               </changes>
                <p>A function declaration includes a list of zero or more function parameters.</p>
                <p>The parameters of a function declaration are considered to be variables whose scope is the
         function body. It is a <termref def="dt-static-error">static error</termref>
@@ -29104,12 +29204,11 @@ local:summary(doc("acme_corp.xml")//employee[location = "Denver"])</eg>
         <code nobreak="false">.</code> in the relevant argument position; a default such as <code nobreak="false">:= string()</code>
         derives the value from the context value of the caller.</p>
                </note>
-               <p>If a parameter
-    is optional, then all subsequent parameters in the list must also be optional; otherwise, a
-    <termref def="dt-static-error">static error</termref> is raised <errorref class="ST" code="0148"/>.
-    In other words, the parameter list includes
-    zero or more required parameters followed by zero or more optional parameters.</p>
-               <p>The number of arguments that may be supplied in a call to this family of functions is thus in the range <var>M</var> to <var>N</var>,
+               <p diff="chg" at="issue3102">Optional and required parameters may appear in any order. If an optional
+    parameter is followed by a required parameter, the required parameter must be supplied using a
+    keyword argument whenever no value is supplied for the optional parameter
+    (see <specref ref="id-eval-static-function-call"/>).</p>
+               <p>The number of arguments that may be supplied in a call to this family of functions is in the range <var>M</var> to <var>N</var>,
     where <var>M</var> is the number of required parameters, and <var>N</var> is the total number of parameters (whether required or optional).
     This is refered to as the <termref def="dt-arity-range"/> of the <termref def="dt-function-definition"/>.</p>
                <note>
@@ -29554,9 +29653,17 @@ declare %public function cx:complex(
   { "r": $r, "i": $i }
 };
        </eg>
-               <p>The call <code nobreak="false">cx:complex(3, 2)</code> then produces the value <code nobreak="false">{ "r": 3e0, "i": 2e0 }</code>,
-      while the call <code nobreak="false">cx:complex(3)</code> produces the value <code nobreak="false">{ "r": 3e0, "i": 0e0 }</code>
-               </p>
+               <p>The function can then be called as follows:</p>
+               <ulist>
+                  <item>
+                     <p>
+                        <code nobreak="false">cx:complex(3, 2)</code> returns <code nobreak="false">{ "r": 3e0, "i": 2e0 }</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">cx:complex(3)</code> returns <code nobreak="false">{ "r": 3e0, "i": 0e0 }</code>.</p>
+                  </item>
+               </ulist>
                <p>The result of the function is a <termref def="dt-record"/> whose <termref def="dt-label"/> is the
       declared <termref def="dt-labeled-record-type"/>.</p>
                <p>The following constraints apply to the record declaration:</p>
@@ -29574,8 +29681,7 @@ declare %public function cx:complex(
                   <item>
                      <p>If an initializing expression is present in an <nt def="prod-xquery40-LabeledFieldDecl">LabeledFieldDecl<!--$spec = xquery40--></nt>, it must
        follow the rules for the initializing expression of a parameter in a function declaration,
-       given in <specref ref="id-function-parameters"/>. In particular, if any field has an initializing
-       expression then all following fields must have an initializing expression <errorref class="ST" code="0148"/>.</p>
+       given in <specref ref="id-function-parameters"/>.</p>
                   </item>
                   <item>
                      <p>The initializing expression of a field must not depend on the <termref def="dt-focus"/>.</p>
@@ -29625,8 +29731,8 @@ declare %public function cx:complex(
                   <item>
                      <p>The body of the function is equivalent to 
          a <nt def="doc-xquery40-MapConstructor">MapConstructor<!--$spec = xquery40--></nt>
-           containing one <nt def="prod-xquery40-MapConstructorEntry">MapConstructorEntry<!--$spec = xquery40--></nt> for each non-static 
-           field of the record type,
+           containing one <nt def="prod-xquery40-MapConstructorEntry">MapConstructorEntry<!--$spec = xquery40--></nt> for each non-fixed
+           field of the record type, in their declared order,
            in the form <code nobreak="false">"<var>N</var>": $<var>N</var>
                         </code>, where <var>N</var> is the field name.
        The map that results from evaluation of this expression is implicitly coerced to the result
@@ -29634,6 +29740,9 @@ declare %public function cx:complex(
                      <p>If any supplied parameter or initializing expression delivers a value that cannot be coerced
          to the required type of the relevant field, a type error is raised in the normal way. The type
          error may be raised statically or dynamically.</p>
+                     <p>If the resulting record does not <termref def="dt-integrity-constraint-satisfied">satisfy</termref>
+         the <xtermref spec="DM40" ref="dt-integrity-constraint"/> of the record type, a dynamic error is raised
+         <errorref class="DY" code="0157"/>.</p>
                   </item>
                </ulist>
             </div3>
@@ -29649,24 +29758,16 @@ declare %public function cx:complex(
         <errorref class="ST" code="0155"/>.</p>
                <p>The fields of the derived record type are the fields of the base record type, in their declared order
         (including fields that the base record type itself inherits), followed by the fields in the
-        declaration. All rules in <specref ref="id-named-record-types"/> that refer to the fields of a labeled record type,
-        including the requirement for distinct names and the derivation of the constructor function,
-        apply to this combined list, with two exceptions:</p>
-               <ulist>
-                  <item>
-                     <p>The rule that a field with an initializing expression must only be followed by fields
-          with an initializing expression <errorref class="ST" code="0148"/> applies to the fields in the
-          declaration only.</p>
-                  </item>
-                  <item>
-                     <p>A field in the declaration may have the same name as a field of the base record type
+        declaration. All rules that refer to the fields of a labeled record type,
+        including the requirement for distinct names, the derivation of the constructor function
+        (see <specref ref="id-named-record-types"/>), the <termref def="dt-coercion-rules"/>, and the rules
+        for casting (see <specref ref="casting-to-record"/>), apply to this combined list.</p>
+               <p>As an exception, a field in the declaration may have the same name as a field of the base record type
           if both fields are declared <code nobreak="false">%fixed</code>. The field then replaces the inherited field
           at its position, and its initializing expression supplies the value of the field in instances
           of the derived record type. If no type is declared for the field, it has the declared type
           of the inherited field; otherwise, its declared type must be a subtype of the declared type of the
           inherited field <errorref class="ST" code="0155"/>.</p>
-                  </item>
-               </ulist>
                <p>A labeled record type must not extend itself, either directly or
         indirectly <errorref class="ST" code="0155"/>.</p>
                <p>The derived record type is a <termref def="dt-subtype"/> of the base record type; see
@@ -29681,7 +29782,8 @@ declare %public function cx:complex(
                <eg xml:space="preserve">declare record geo:point(x as xs:double, y as xs:double);
 declare record geo:point3d extends geo:point(z as xs:double := 0);</eg>
                <p>the constructor function of <code nobreak="false">geo:point3d</code> is equivalent to:</p>
-               <eg xml:space="preserve">declare function geo:point3d($x as xs:double,
+               <eg xml:space="preserve">declare function geo:point3d(
+  $x as xs:double,
   $y as xs:double,
   $z as xs:double := 0
 ) as geo:point3d {
@@ -29694,17 +29796,59 @@ geo:point3d(1, 2)?z = 0
 not(geo:point(1, 2) instance of geo:point3d)</eg>
                <p>A declaration that adds a field without an initializing expression:</p>
                <eg xml:space="preserve">declare record geo:place extends geo:point3d(name as xs:string);</eg>
-               <p>results in a constructor function with the parameters <code nobreak="false">$x</code>, <code nobreak="false">$y</code>,
-        <code nobreak="false">$name</code> and <code nobreak="false">$z</code>, in this order, so that <code nobreak="false">geo:place(1, 2, "Origin")</code>
-        returns <code nobreak="false">{ "x": 1e0, "y": 2e0, "z": 0e0, "name": "Origin" }</code>, and
-        <code nobreak="false">geo:place(1, 2, "Origin", 5)</code> returns <code nobreak="false">{ "x": 1e0, "y": 2e0, "z": 5e0, "name": "Origin" }</code>:
-        the order of the arguments differs from the order of the entries.</p>
+               <p>results in a constructor function in which an optional parameter is followed by a required parameter:</p>
+               <eg xml:space="preserve">declare function geo:place(
+  $x as xs:double,
+  $y as xs:double,
+  $z as xs:double := 0,
+  $name as xs:string
+) as geo:place {
+  { "x": $x, "y": $y, "z": $z, "name": $name }
+};</eg>
+               <p>If no value is supplied for <code nobreak="false">$z</code>, the value of <code nobreak="false">$name</code> must be supplied
+        using a keyword argument:</p>
+               <ulist>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:place(1, 2, 5, "Origin")</code> returns
+          <code nobreak="false">{ "x": 1e0, "y": 2e0, "z": 5e0, "name": "Origin" }</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:place(1, 2, name := "Origin")</code> returns
+          <code nobreak="false">{ "x": 1e0, "y": 2e0, "z": 0e0, "name": "Origin" }</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:place(1, 2, "Origin")</code> raises a static error
+          <errorref class="ST" code="0017"/>, as no value is supplied for <code nobreak="false">$name</code>.</p>
+                  </item>
+               </ulist>
+               <note>
+                  <p>For record types with more than two or three fields, it is good practice to call
+        the constructor function with keyword arguments.</p>
+               </note>
                <p>A derived record type that declares no fields of its own, but an integrity constraint,
         restricts the values of its base record type. With the declaration:</p>
                <eg xml:space="preserve">declare record geo:unit-point extends geo:point() where ?x × ?x + ?y × ?y = 1;</eg>
-               <p>the call <code nobreak="false">geo:unit-point(0, 1)</code> returns a record that is an instance of both
-        <code nobreak="false">geo:unit-point</code> and <code nobreak="false">geo:point</code>, whereas <code nobreak="false">geo:unit-point(1, 1)</code>
-        fails.</p>
+               <p>the following results are obtained:</p>
+               <ulist>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:unit-point(0, 1)</code> returns a record that is an instance of both
+          <code nobreak="false">geo:unit-point</code> and <code nobreak="false">geo:point</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:unit-point(1, 1)</code> raises a dynamic error
+          <errorref class="DY" code="0157"/>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">try { geo:unit-point(1, 1) } catch err:XPDY0157 { 'invalid' }</code> returns
+          <code nobreak="false">"invalid"</code>.</p>
+                  </item>
+               </ulist>
                <p>Fixed fields are inherited along with all other fields. Redeclaring a fixed field allows
         a <termref def="dt-method"/> to behave differently for records of the derived record type:</p>
                <eg xml:space="preserve">declare record geo:shape(
@@ -29718,8 +29862,28 @@ declare record geo:square extends geo:shape(
   side as xs:double,
   %fixed area := fn { ?side × ?side }
 );</eg>
-               <p>The expression <code nobreak="false">(geo:circle(1), geo:square(2)) =?&gt; area()</code> returns
-        <code nobreak="false">(3.141592653589793e0, 4e0)</code>.</p>
+               <p>The following results are obtained:</p>
+               <ulist>
+                  <item>
+                     <p>
+                        <code nobreak="false">(geo:circle(1), geo:square(2)) =?&gt; area()</code> returns
+          <code nobreak="false">(3.141592653589793e0, 4e0)</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">(geo:circle(1) coerce as geo:shape) =?&gt; area()</code> returns
+          <code nobreak="false">3.141592653589793e0</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">(geo:circle(1) cast as geo:shape) =?&gt; area()</code> returns
+          <code nobreak="false">0e0</code>.</p>
+                  </item>
+               </ulist>
+               <p>Coercing a record to a base record type returns it unchanged, whereas casting creates a
+        record of the base type with the values of its fixed fields. Conversely, a record of a base
+        record type can be coerced or cast to a derived record type; the fixed fields of the result
+        then take the values of the derived record type.</p>
             </div3>
             <div3 id="id-functions-as-fields">
                <head>Using Methods in Records</head>
@@ -30301,7 +30465,7 @@ parent. </p>
                <item>
                   <p>A definition of every item specified to be <termref def="dt-implementation-defined">implementation-defined</termref>, unless
                     that item is part of an optional feature that is not provided by the
-                    implementation. A list of <termref def="dt-implementation-defined">implementation-defined</termref> items can be found in <specref ref="id-impl-defined-items"/>.</p>
+                    implementation.</p>
                   <note>
                      <p>Implementations are not required to define items specified to be <termref def="dt-implementation-dependent">implementation-dependent</termref>.</p>
                   </note>
@@ -32826,6 +32990,7 @@ parent. </p>
             <p>An XQuery 4.0 text is a sequence of <xtermref spec="DM40" ref="dt-character">characters</xtermref>.
     Characters appearing without escaping in source text <rfc2119>must</rfc2119> satisfy the <code nobreak="false">Char</code> production
     in XML 1.0 (specifically, #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]).</p>
+            <p>The version of Unicode that is used to construct expressions is <termref def="dt-implementation-defined">implementation-defined</termref>.</p>
             <p>All keywords are case sensitive. Keywords are not reserved—that is, any <termref def="dt-qname">lexical QName</termref> may duplicate a keyword except as noted in <specref ref="id-reserved-fn-names"/>.</p>
             <p diff="add" at="2023-05-22">Tokenizing an input string is a process that follows the following rules:</p>
             <ulist diff="add" at="2023-05-22">
@@ -34657,132 +34822,6 @@ and
             </table>
          </div2>
       </div1>
-      <div1 id="id-impl-defined-items">
-         <head>Implementation-Defined Items</head>
-         <p>The following items in this specification 
-  are <termref def="dt-implementation-defined">implementation-defined</termref>:</p>
-         <olist>
-            <item>
-               <p>The version of Unicode that is used to construct expressions.</p>
-            </item>
-            <item>
-               <p>The <termref def="dt-static-collations">statically-known collations</termref>.</p>
-            </item>
-            <item>
-               <p>The <termref def="dt-timezone">implicit timezone</termref>.</p>
-            </item>
-            <item>
-               <p>The circumstances in which <termref def="dt-warning">warnings</termref> are raised, and the ways in which warnings are handled.</p>
-            </item>
-            <item>
-               <p>The method by which errors are reported to the external processing environment.</p>
-            </item>
-            <item>
-               <p>Which version of XML and XML Names (e.g. <bibref ref="XML"/> and <bibref ref="XMLNAMES"/> or <bibref ref="XML1.1"/> and <bibref ref="XMLNAMES11"/>) and which version of XML Schema (e.g. <bibref ref="XMLSchema10"/> or <bibref ref="XMLSchema11"/>) is used for the definitions of primitives such as characters and names, and for the definitions  of operations such as normalization of line endings and normalization of whitespace in attribute values. It is recommended that the latest applicable version be used (even if it is published later than this specification).</p>
-            </item>
-            <item>
-               <p>How XDM instances are created from sources other than an Infoset or PSVI.</p>
-            </item>
-            <item role="xquery">
-               <p>Any components of the <termref def="dt-static-context">static context</termref> 
-  or <termref def="dt-dynamic-context">dynamic context</termref> that are overwritten or augmented 
-  by the implementation.</p>
-            </item>
-            <item role="xquery">
-               <p>The default handling of empty sequences returned by an ordering key (orderspec) 
-  in an <code nobreak="false">order by</code> clause (<code nobreak="false">empty least</code> or <code nobreak="false">empty greatest</code>).</p>
-            </item>
-            <item role="xquery">
-               <p>The names and semantics of any 
-      <termref def="dt-extension-expression">extension expressions</termref> 
-      (<termref def="dt-pragma">pragmas</termref>) recognized by the implementation.</p>
-            </item>
-            <item role="xquery">
-               <p>The names and semantics of any 
-      <termref def="dt-option-declaration">option declarations</termref> 
-      recognized by the implementation.</p>
-            </item>
-            <item role="xquery">
-               <p>Protocols (if any) by which parameters can be passed to an external function,
-          and the result of the function can returned to the invoking query.</p>
-            </item>
-            <item role="xquery">
-               <p>The process by which the specific modules to be imported by a
-<termref def="dt-module-import">module import</termref> are identified 
-      (includes processing of location hints, if any.)</p>
-            </item>
-            <item role="xquery">
-               <p>The means by which serialization is invoked, if the <termref def="dt-serialization-feature">Serialization Feature</termref> is supported.</p>
-            </item>
-            <item role="xquery">
-               <p>The default values for the <code nobreak="false">byte-order-mark</code>, <code nobreak="false">encoding</code>, <code nobreak="false">html-version</code>, <code diff="add" at="2026-06-25" nobreak="false">indent-unit</code>, <code nobreak="false">item-separator</code>, <code diff="add" at="2026-06-25" nobreak="false">line-ending</code>, <code nobreak="false">media-type</code>, <code nobreak="false">normalization-form</code>, <code nobreak="false">omit-xml-declaration</code>, <code nobreak="false">standalone</code>, and <code nobreak="false">version</code> parameters, if the <termref def="dt-serialization-feature">Serialization Feature</termref> is supported.</p>
-            </item>
-            <item role="xquery">
-               <p>The result of an unsuccessful call to an external function (for example,
-if the function implementation cannot be found or does not return a value
-of the declared type).</p>
-            </item>
-            <item role="xquery">
-               <p>Limits on ranges of values for various data types, as enumerated in <specref ref="id-data-model-conformance"/>.</p>
-            </item>
-            <item role="xquery">
-               <p>Syntactic extensions to XQuery, including both their syntax and semantics, as discussed in <specref ref="id-syntax-extensions"/>.</p>
-            </item>
-            <item>
-               <p>Whether the type system is based on <bibref ref="XMLSchema10"/> or <bibref ref="XMLSchema11"/>. An implementation that has based its type system on XML Schema 1.0 is not required to support the use of the <code nobreak="false">xs:dateTimeStamp</code> constructor or the use of <code nobreak="false">xs:dateTimeStamp</code> or <code nobreak="false">xs:error</code> as <nt def="prod-xquery40-TypeName">TypeName<!--$spec = xquery40--></nt> in any expression.</p>
-            </item>
-            <item>
-               <p>The signatures of functions provided by the implementation or via an implementation-defined API (see <specref ref="static_context"/>).</p>
-            </item>
-            <item>
-               <p>Any <termref def="dt-environment-variables">environment variables</termref> provided by the implementation.</p>
-            </item>
-            <item>
-               <p>Any rules used for static typing (see <specref ref="id-static-analysis"/>).</p>
-            </item>
-            <item>
-               <p>Any serialization parameters provided by the implementation<phrase role="xquery"> (see  <specref ref="id-serialization"/>).</phrase>
-               </p>
-            </item>
-            <item role="xquery">
-               <p>The means by which the location hint for a serialization parameter document identifies the corresponding XDM instance (see  <specref ref="id-serialization"/>).</p>
-            </item>
-            <item>
-               <p>What error, if any, is returned if an external function’s implementation does not return the declared result type (see <specref ref="id-consistency-constraints"/>).</p>
-            </item>
-            <item role="xquery">
-               <p>Any annotations defined by the implementation, and their associated behavior (see <specref ref="id-annotations"/>).</p>
-            </item>
-            <item role="xquery">
-               <p>Any <termref def="dt-function-assertion">function assertions</termref> defined by the implementation.</p>
-            </item>
-            <item role="xquery">
-               <p>The effect of function assertions understood by the implementation on <specref ref="id-assertions-subtype"/>.</p>
-            </item>
-            <item role="xquery">
-               <p>Any implementation-defined variables defined by the implementation. (see <specref ref="id-variables"/>).</p>
-            </item>
-            <item role="xquery">
-               <p>The ordering associated with <code nobreak="false">fn:unordered</code> in the implementation (see <specref ref="id-unordered-expressions"/>).</p>
-            </item>
-            <item role="xquery">
-               <p>Any additional information provided for try/catch via the <code nobreak="false">err:additional</code> variable (see <specref ref="id-try-catch"/>).</p>
-            </item>
-            <item role="xquery">
-               <p>The default boundary-space policy (see <specref ref="id-boundary-space-decls"/>).</p>
-            </item>
-            <item role="xquery">
-               <p>The default collation (see <specref ref="id-default-collation-declaration"/>).</p>
-            </item>
-            <item role="xquery">
-               <p>The default base URI (see <specref ref="id-base-uri-decl"/>).</p>
-            </item>
-         </olist>
-         <note>
-            <p>Additional <termref def="dt-implementation-defined">implementation-defined</termref> 
-  items are listed in <bibref ref="xpath-datamodel-40"/> and <bibref ref="xpath-functions-40"/>.</p>
-         </note>
-      </div1>
       <div1 id="id-references">
          <head>References</head>
          <div2 id="id-normative-references">
@@ -36404,14 +36443,10 @@ It is a static error if the name of a feature in
          type in a <nt def="LocalUnionType">LocalUnionType</nt> is not a 
          <termref def="dt-generalized-atomic-type"/>.</p>
       </error>-->
-            <error spec="XQ"
-                   role="xquery"
-                   code="0148"
-                   class="ST"
-                   type="static">
-               <p>It is a <termref def="dt-static-error">static error</termref> if an optional parameter
+            <!--<error spec="XQ" role="xquery" code="0148" class="ST" type="static">
+         <p>It is a <termref def="dt-static-error">static error</termref> if an optional parameter
             in a function declaration is followed by a parameter that does not have a default value.</p>
-            </error>
+      </error>-->
             <error spec="XQ"
                    role="xquery"
                    code="0149"
@@ -36470,6 +36505,12 @@ It is a static error if the name of a feature in
                <p>An implementation that does not provide the <termref def="dt-arithmetic-mode-decimal-feature"/>
                   <rfc2119>must</rfc2119> raise a static error if the declaration 
             <code nobreak="false">declare option arithmetic-mode "decimal"</code> is encountered in the query prolog.</p>
+            </error>
+            <error spec="XP" code="0157" class="DY" type="dynamic">
+               <p>It is a <termref def="dt-dynamic-error">dynamic error</termref> if a map that is
+            constructed as an instance of a <termref def="dt-labeled-record-type"/> does not
+            <termref def="dt-integrity-constraint-satisfied">satisfy</termref> the
+            <xtermref spec="DM40" ref="dt-integrity-constraint"/> of the record type.</p>
             </error>
          </error-list>
       </div1>
@@ -37278,18 +37319,24 @@ It is a static error if the name of a feature in
          <head>Backwards Compatibility</head>
          <div2 id="id-incompatibilities-31">
             <head>Incompatibilities relative to XQuery 3.1</head>
-            <p>Comparisons between numeric values of different types (for example <code nobreak="false">xs:double</code>
+            <olist>
+               <item>
+                  <p>Comparisons between numeric values of different types (for example <code nobreak="false">xs:double</code>
     and <code nobreak="false">xs:decimal</code>) may give a different result, because the values will now be compared
     as decimals rather than as doubles. For example, the comparison <code nobreak="false">3.1 = 3.1e0</code> will now return
     false, because the exact value of the <code nobreak="false">xs:double</code> written as <code nobreak="false">3.1e0</code>
     is actually <code nobreak="false">3.100000000000000088817841970012523233890533447265625</code>. This change is made
     to ensure that comparison operations are fully transitive, which is a prerequisite for certain
     sorting and grouping algorithms.</p>
-            <p>In <code nobreak="false">fn:format-integer</code>, certain formatting pictures using a circumflex as a grouping separator might
+               </item>
+               <item>
+                  <p>In <code nobreak="false">fn:format-integer</code>, certain formatting pictures using a circumflex as a grouping separator might
     be interpreted differently in 4.0: for example <code nobreak="false">format-integer(1234, "9^999")</code> would output <code nobreak="false">"1^234"</code>
       in 3.1, but will output <code nobreak="false">"1621"</code> (1234 in base 9) with 4.0. As a workaround, this can be rewritten as 
       <code nobreak="false">format-integer(1234, "0^000")</code>.</p>
-            <p role="xquery">In computed node constructors, the node name must now be written as a QName literal
+               </item>
+               <item role="xquery">
+                  <p>In computed node constructors, the node name must now be written as a QName literal
       (with a preceding <code nobreak="false">#</code> character)
     if it matches certain language keywords. For example <code nobreak="false">element div {}</code> must now be
     written <code nobreak="false">element #div {}</code>. (Alternatively, <code nobreak="false">element { "div" } {}</code>
@@ -37297,16 +37344,22 @@ It is a static error if the name of a feature in
     This change is made because <code nobreak="false">{}</code> is now a valid expression representing an
     empty map, so expressions such as <code nobreak="false">element otherwise {}</code> could (without this rule) be 
     parsed in two different ways.</p>
-            <p role="xquery">In a pragma, whitespace is now required after the opening <code nobreak="false">(#</code> and
+               </item>
+               <item role="xquery">
+                  <p>In a pragma, whitespace is now required after the opening <code nobreak="false">(#</code> and
     before the subsequent <code nobreak="false">EQName</code>. This change is made to ensure that an expression
     such as <code nobreak="false">error(#err:XPTY0004)</code> can be parsed as a function call taking a QName literal
     as its argument.</p>
-            <p>In XQuery 4.0, certain expressions are classified as <termref def="dt-implausible"/>: an example
+               </item>
+               <item>
+                  <p>In XQuery 4.0, certain expressions are classified as <termref def="dt-implausible"/>: an example
     is <code nobreak="false">@code/text()</code>, which will always return an empty sequence. A processor may report
     a static error when such expressions are encountered; however, processors are <rfc2119>required</rfc2119>
     to provide a mode of operation in which such expressions are accepted, thus retaining backwards
     compatibility.</p>
-            <p>In expressions that deliver a function item, notably partial function applications, named function references,
+               </item>
+               <item>
+                  <p>In expressions that deliver a function item, notably partial function applications, named function references,
     and the <code nobreak="false">fn:function-lookup</code> function, errors may now be detected at the point where the function item
     is created when they were previously detected at the point where the function item was called. This was underspecified
     in previous versions. For example, the partial function application <code nobreak="false">contains(?, 42)</code> is now required to
@@ -37318,29 +37371,45 @@ It is a static error if the name of a feature in
     evaluation of the named function reference <code nobreak="false">name#0</code> may fail if there is no context value,
     and evaluation of the partial function application <code nobreak="false">matches(?, '(')</code> may fail because the
     regular expression is invalid.</phrase>
-            </p>
-            <p>As explained in <specref ref="id-function-coercion"/>, the fact that coercion rules are now applied
+                  </p>
+               </item>
+               <item>
+                  <p>As explained in <specref ref="id-function-coercion"/>, the fact that coercion rules are now applied
     to global variables and local variable bindings introduces an incompatibility in the case of variables
     whose value is a function item. Previously it was possible to supply a function item that accepted a wider
     range of argument values than those declared in the variable’s type declaration; this is no longer the case.</p>
-            <p diff="add" at="issue2923">The parameter types of function types are now invariant rather than contravariant
+               </item>
+               <item>
+                  <p diff="add" at="issue2923">The parameter types of function types are now invariant rather than contravariant
     (see <specref ref="id-item-subtype-functions"/>). A function item, map or array whose parameter types are more
     general than those of a function type no longer matches that type in <code nobreak="false">instance of</code>,
     <code nobreak="false">treat as</code>
-               <phrase role="xquery">, <code nobreak="false">typeswitch</code>
-               </phrase> and other contexts that use
+                     <phrase role="xquery">, <code nobreak="false">typeswitch</code>
+                     </phrase> and other contexts that use
     <termref def="dt-sequencetype-matching"/>, although it can still be coerced to it.
     For example, <code nobreak="false">fn($x) { $x } instance of fn(xs:integer) as item()*</code> and
     <code nobreak="false">{ "a": 1 } instance of fn(xs:string) as item()*</code> now return false.</p>
-            <p>Use of an unprefixed function name in a function declaration has a different meaning from XQuery 3.1. In
+               </item>
+               <item>
+                  <p>Use of an unprefixed function name in a function declaration has a different meaning from XQuery 3.1. In
     3.1 and previous versions, this declared a function in the <termref def="dt-default-function-namespace"/>
     (which would cause an error unless the default function namespace was explicitly set to something other than
     the <code nobreak="false">fn</code> namespace). In XQuery 4.0, the function name will be in no namespace. The distinction will rarely
     be noticed, because an unprefixed function name in a call of such a function will still work in the same way.
     It could make a difference, however, if a function call uses a prefixed name in which the prefix is explicitly
     bound to the default function namespace.</p>
-            <p>Multiplying or dividing a duration by a number now treats the number as <code nobreak="false">xs:decimal</code> rather than <code nobreak="false">xs:double</code>.
+               </item>
+               <item>
+                  <p>Multiplying or dividing a duration by a number now treats the number as <code nobreak="false">xs:decimal</code> rather than <code nobreak="false">xs:double</code>.
     This may change the precision of the result, and in extreme cases it may trigger errors due to overflow conditions.</p>
+               </item>
+               <item role="xquery">
+                  <p>Constructor functions for atomic types now have a zero-arity variant that accepts
+               the context item as the implicit argument. This means it is no longer possible to
+               have a zero-arity user-defined function with the same name as an atomic type in an
+               imported schema.</p>
+               </item>
+            </olist>
          </div2>
          <div2 id="id-incompatibilities-30">
             <head>Incompatibilities relative to XQuery 3.0</head>
