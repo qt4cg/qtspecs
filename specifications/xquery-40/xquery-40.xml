@@ -6423,6 +6423,10 @@ declare record Particle (
                         <change issue="2933" PR="3016" date="2026-11-03">
                            Integrity constraints can be defined for labeled record types.
                         </change>
+                        <change issue="3102" date="2026-11-22">
+                           A violated integrity constraint raises a dynamic error rather than a type error;
+                           errors raised by the predicate are passed on.
+                        </change>
                      </changes>
                      <p>Object-oriented languages typically ensure the integrity of data through encapsulation: constructors
                      and methods contain procedural code to verify that all attempts to create or modify an object leave it
@@ -6431,8 +6435,9 @@ declare record Particle (
                      declaratively. An integrity constraint is a predicate (written as an XQuery 4.0 expression)
                      which must be satisfied for all instances of the record type. Any attempt to construct an instance,
                      whether by using a constructor function, or by coercion or casting, or by using the <code nobreak="false">but with</code>
-                     operator, fails with a dynamic error if the predicate evaluates to false, or if evaluation of the
-                     predicate fails.</p>
+                     operator, fails with a dynamic error <errorref class="DY" code="0157"/> if the
+                     <termref def="dt-ebv"/> of the predicate is false. If evaluation of the predicate
+                     raises an error, that error is raised.</p>
                      <p>
                         <termdef id="dt-integrity-constraint-satisfied" term="satisfied">A map 
                            <var>M</var>
@@ -6445,9 +6450,9 @@ declare record Particle (
                         <p>The predicate is evaluated with a <termref def="dt-singleton-focus"/> 
                            set to a map item whose entries (keys and values)
                      correspond to the entries in the candidate instance.</p>
-                        <p>If the predicate evaluates to false, or if it has no
-                     effective boolean value, or if evaluation fails for any other reason, then the 
-                     constraint is not satisfied.</p>
+                        <p>If the predicate has no effective boolean value, the error raised when computing it
+                     <xerrorref spec="FO40" class="RG" code="0006"/> is raised, rather than
+                     <errorref class="DY" code="0157"/>.</p>
                      </note>
                      <p>For example, the predicate <code nobreak="false">string-length(?isbn) = (10, 13)</code> constrains the <code nobreak="false">?isbn</code>
                      field of a record to have a length that is either ten or thirteen characters.</p>
@@ -9170,24 +9175,27 @@ declare record person(
                         </item>
                         <item>
                            <p>For every field declaration <var>F</var> in <var>R</var>
-                        that is declared <code nobreak="false">static</code>, 
+                        that is declared <code nobreak="false">%fixed</code>,
                               <var>N</var> contains an entry (key/value pair) as follows:</p>
                            <olist>
                               <item>
                                  <p>If <var>J</var> contains an entry <var>E</var> with the <termref def="dt-same-key"/>
-                              value as the name of <var>F</var>, and if <var>J</var> is not already an instance
-                                     of <var>R</var>, then a type error is raised
+                              value as the name of <var>F</var>, and if <var>J</var> is not an instance
+                                     of <phrase role="xquery">a <termref def="dt-base-record-type"/> of</phrase>
+                                    <var>R</var>
+                                    <phrase role="xquery">, directly or indirectly</phrase>,
+                                     then a type error is raised
                                    <errorref class="TY" code="0004"/>.</p>
                               </item>
                               <item>
-                                 <p>Otherwise, an entry whose key is the name of <var>F</var> 
+                                 <p>Otherwise, an entry whose key is the name of <var>F</var>
                                      and whose associated value is the result of evaluating the initializing
-                                     expression of <var>F</var>.</p>
+                                     expression of <var>F</var>, coerced to the declared type of <var>F</var>.</p>
                               </item>
                            </olist>
                         </item>
                         <item>
-                           <p>For every field declaration <var>F</var> in <var>R</var> that is not declared <code nobreak="false">static</code>,
+                           <p>For every field declaration <var>F</var> in <var>R</var> that is not declared <code nobreak="false">%fixed</code>,
                         <var>N</var> contains an entry (key/value pair) as follows:</p>
                            <olist>
                               <item>
@@ -9200,10 +9208,11 @@ declare record person(
                               <item>
                                  <p>Otherwise (if <var>J</var> contains no such entry),
                               an entry whose key is the name of <var>F</var> and whose
-                              associated value is the default value <var>F</var>. The default
-                                    value for a field is the result of evaluating the intializing
-                                    expression if supplied, or the empty sequence otherwise; a type error occurs
-                              if the default value does not match the declared type of <var>F</var>.</p>
+                              associated value is the default value of <var>F</var>. The default
+                                    value for a field is the result of evaluating the initializing
+                                    expression if supplied, coerced to the declared type of <var>F</var>,
+                                    or the empty sequence otherwise; a type error occurs
+                              if the default value is not an instance of the declared type of <var>F</var>.</p>
                               </item>
                            </olist>
                         </item>
@@ -9213,11 +9222,14 @@ declare record person(
                         <errorref class="TY" code="0004"/>.</p>
                         </item>
                         <item>
-                           <p>If <var>R</var> defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> 
+                           <p>If <var>R</var>
+                              <phrase role="xquery"> or any of its
+                              <termref def="dt-base-record-type">base record types</termref>, directly or indirectly,</phrase>
+                              defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/>
                               (see <specref ref="id-integrity-constraints"/>)
-                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>, 
-                              otherwise a type error is raised
-                        <errorref class="TY" code="0004"/>.</p>
+                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>,
+                              otherwise a dynamic error is raised
+                        <errorref class="DY" code="0157"/>.</p>
                         </item>
                         <item>
                            <p>The order of entries in <var>N</var> corresponds to the order
@@ -11366,7 +11378,8 @@ At evaluation time, the value of a variable reference is the value to which the 
                as described in <specref ref="id-eval-static-function-call"/> below.</p>
                <p>Similarly, a <termref def="dt-named-function-ref"/> of the form <code nobreak="false">f#N</code> binds to a 
                   <termref def="dt-function-definition"/> in the
-                  static context whose name matches <var>f</var> where <code nobreak="false">MinP ≤ N and MaxP ≥ N</code>.
+                  static context whose name matches <var>f</var> where <code nobreak="false">MinP ≤ N and MaxP ≥ N</code>
+                  <phrase diff="add" at="issue3102">, provided that all parameters after the first <var>N</var> are optional</phrase>.
                The result of evaluating a function reference is a <termref def="dt-function-item"/> which can be called
                using a dynamic function call. Function items are never variadic and their arguments
                are always supplied positionally. For example, the function reference <function>fn:concat#3</function>
@@ -11634,6 +11647,12 @@ At evaluation time, the value of a variable reference is the value to which the 
                            default value expression for that parameter in <var>FD</var>.</p>
                            </item>
                         </olist>
+                        <note diff="add" at="issue3102">
+                           <p>A function definition may include an optional parameter
+                        that is followed by a required parameter. If no value is supplied for such an optional
+                        parameter (either positionally or by keyword), then a value for the required parameter
+                        that follows must be supplied using a keyword argument.</p>
+                        </note>
                      </item>
                      <item>
                         <p>
@@ -12493,7 +12512,8 @@ return $a("A")</eg>
             <phrase diff="add" at="variadicity">More specifically, for a named function reference <code nobreak="false">F#N</code>,
                there must be a <termref def="dt-function-definition"/> in the <termref def="dt-statically-known-function-definitions"/>
                whose name matches <var>F</var>, and whose <termref def="dt-arity-range"/> includes <var>N</var>
-                  </phrase>.
+                  </phrase>
+                  <phrase diff="add" at="issue3102">, and in which all parameters after the first <var>N</var> are optional</phrase>.
                Call this <termref def="dt-function-definition"/>
                   <var>FD</var>.</p>
                <p diff="chg" at="2023-03-11">If <var>FD</var> is
@@ -23579,17 +23599,21 @@ return { $persons/*/* }
             it has an appropriate <term>·jvalue·</term>.</p>
                <p>If <var>R</var> is the label of the left-hand operand, then the effect
             of the expression <code nobreak="false">$A but with $B</code> is equivalent to:</p>
-               <eg xml:space="preserve">map:merge(($A, $B), { 'duplicates': 'use-last' }) coerce as <var>R</var></eg>
+               <eg xml:space="preserve">map:merge((map:remove($A, <var>FF</var>), $B), { 'duplicates': 'use-last' }) coerce as <var>R</var></eg>
+               <p>where <var>FF</var> is the sequence of the names of the fields of <var>R</var> that are
+            declared <code nobreak="false">%fixed</code>.</p>
                <p>That is: the values of the two operands are merged as maps, with the value from the second
-            operand taking precedence in the case of duplicates; the result is then coerced to the record
+            operand taking precedence in the case of duplicates, and with the fixed fields of the first operand
+            removed; the result is then coerced to the record
             type defined by the <termref def="dt-label"/> of the first operand, raising a type error if the result
             cannot be coerced to this record type.
             </p>
                <p>If <var>R</var> is a <termref def="dt-labeled-record-type"/>
-               that defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
-                     then the constraint must be <termref def="dt-integrity-constraint-satisfied"/> 
-               by the resulting record, otherwise a type error is raised
-               <errorref class="TY" code="0004"/>.</p>
+               that defines<phrase role="xquery">, or has a <termref def="dt-base-record-type"/> that defines,
+               directly or indirectly,</phrase> an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
+                     then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>
+               by the resulting record, otherwise a dynamic error is raised
+               <errorref class="DY" code="0157"/>.</p>
                <p>In effect this means that the keys and values supplied in <var>$B</var> must be
             appropriate for a record of type <var>R</var>; if not, a type error 
                <errorref class="TY" code="0004"/> is raised. The coercion
@@ -23599,7 +23623,9 @@ return { $persons/*/* }
                coerced to an <code nobreak="false">xs:dayTimeDuration</code>.</p>
                <p>The above rules ensure that the <code nobreak="false">but with</code> expression cannot be used
             to override the value of a field in a <termref def="dt-labeled-record-type"/>
-             that is declared as <code nobreak="false">%fixed</code>.</p>
+             that is declared as <code nobreak="false">%fixed</code>: such a field is supplied by the coercion rules,
+             and a type error <errorref class="TY" code="0004"/> is raised if <var>$B</var> contains
+             an entry for it.</p>
                <note>
                   <p>Given a record type with an <xtermref spec="DM40" ref="dt-integrity-constraint"/>, for example (in XQuery):</p>
                   <eg xml:space="preserve">declare record R (x as xs:integer, y as xs:integer) where ?x eq ?y;</eg>
@@ -25475,7 +25501,7 @@ input expression is called the <term>input type</term>. </p>
                         <p>Records are maps, so <var>M0</var> may be a record.</p>
                      </item>
                      <item>
-                        <p>A new map <var>M1</var>is created from <var>M0</var> as follows:</p>
+                        <p>A new map <var>M1</var> is created from <var>M0</var> as follows:</p>
                         <p>For each field <var>F</var> in the definition of the target record type, 
                      if <var>K0</var> is the name of the field (as a string)
                      and <var>ST</var> is the required type of the field, then an entry
@@ -25490,9 +25516,10 @@ input expression is called the <term>input type</term>. </p>
                               and <var>F</var> is declared <code nobreak="false">%fixed</code>:</p>
                                     <ulist>
                                        <item>
-                                          <p>If <var>M0</var> is an instance of the target record type, then the result
-                                    of evaluating the initializing expression of <var>F</var> and coercing it to the
-                                    required type <var>ST</var>;</p>
+                                          <p>If <var>M0</var> is an instance of the target record type<phrase role="xquery">
+                                    or of one of its <termref def="dt-base-record-type">base record types</termref>,
+                                    directly or indirectly</phrase>, then the result of evaluating the initializing
+                                    expression of <var>F</var> and coercing it to the required type <var>ST</var>;</p>
                                        </item>
                                        <item>
                                           <p>Otherwise, a type error <errorref class="TY" code="0004"/> is raised.</p>
@@ -25527,14 +25554,15 @@ input expression is called the <term>input type</term>. </p>
                      </item>
                      <item>
                         <p>If the target record type is a <termref def="dt-labeled-record-type"/>
-                        that defines an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
-                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>, 
-                        otherwise a type error is raised
-                        <errorref class="TY" code="0004"/>.</p>
+                        that defines<phrase role="xquery">, or has a <termref def="dt-base-record-type"/> that defines,
+                        directly or indirectly,</phrase> an <xtermref spec="DM40" ref="dt-integrity-constraint"/> (see <specref ref="id-integrity-constraints"/>)
+                              then the constraint must be <termref def="dt-integrity-constraint-satisfied"/>,
+                        otherwise a dynamic error is raised
+                        <errorref class="DY" code="0157"/>.</p>
                      </item>
                      <item>
                         <p>If the target record type is a <termref def="dt-labeled-record-type"/>,
-                  <var>R1</var> is labeled with that record type. Otherwise, <var>R1</var>
+                  <var>M1</var> is labeled with that record type. Otherwise, <var>M1</var>
                   is a map without a label: the entries for fields whose names are keys in <var>M0</var>
                   appear in the order of these keys in <var>M0</var>, even if their values have been cast,
                   followed by the entries for the remaining fields in the order of their declarations.</p>
@@ -29031,6 +29059,11 @@ local:summary(doc("acme_corp.xml")//employee[location = "Denver"])</eg>
             </div3>
             <div3 id="id-function-parameters">
                <head>Function Parameters</head>
+               <changes>
+                  <change issue="3102" PR="3103" date="2026-11-25">
+          An optional parameter may be followed by a required parameter.
+        </change>
+               </changes>
                <p>A function declaration includes a list of zero or more function parameters.</p>
                <p>The parameters of a function declaration are considered to be variables whose scope is the
         function body. It is a <termref def="dt-static-error">static error</termref>
@@ -29066,12 +29099,11 @@ local:summary(doc("acme_corp.xml")//employee[location = "Denver"])</eg>
         <code nobreak="false">.</code> in the relevant argument position; a default such as <code nobreak="false">:= string()</code>
         derives the value from the context value of the caller.</p>
                </note>
-               <p>If a parameter
-    is optional, then all subsequent parameters in the list must also be optional; otherwise, a
-    <termref def="dt-static-error">static error</termref> is raised <errorref class="ST" code="0148"/>.
-    In other words, the parameter list includes
-    zero or more required parameters followed by zero or more optional parameters.</p>
-               <p>The number of arguments that may be supplied in a call to this family of functions is thus in the range <var>M</var> to <var>N</var>,
+               <p diff="chg" at="issue3102">Optional and required parameters may appear in any order. If an optional
+    parameter is followed by a required parameter, the required parameter must be supplied using a
+    keyword argument whenever no value is supplied for the optional parameter
+    (see <specref ref="id-eval-static-function-call"/>).</p>
+               <p>The number of arguments that may be supplied in a call to this family of functions is in the range <var>M</var> to <var>N</var>,
     where <var>M</var> is the number of required parameters, and <var>N</var> is the total number of parameters (whether required or optional).
     This is refered to as the <termref def="dt-arity-range"/> of the <termref def="dt-function-definition"/>.</p>
                <note>
@@ -29516,9 +29548,17 @@ declare %public function cx:complex(
   { "r": $r, "i": $i }
 };
        </eg>
-               <p>The call <code nobreak="false">cx:complex(3, 2)</code> then produces the value <code nobreak="false">{ "r": 3e0, "i": 2e0 }</code>,
-      while the call <code nobreak="false">cx:complex(3)</code> produces the value <code nobreak="false">{ "r": 3e0, "i": 0e0 }</code>
-               </p>
+               <p>The function can then be called as follows:</p>
+               <ulist>
+                  <item>
+                     <p>
+                        <code nobreak="false">cx:complex(3, 2)</code> returns <code nobreak="false">{ "r": 3e0, "i": 2e0 }</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">cx:complex(3)</code> returns <code nobreak="false">{ "r": 3e0, "i": 0e0 }</code>.</p>
+                  </item>
+               </ulist>
                <p>The result of the function is a <termref def="dt-record"/> whose <termref def="dt-label"/> is the
       declared <termref def="dt-labeled-record-type"/>.</p>
                <p>The following constraints apply to the record declaration:</p>
@@ -29536,8 +29576,7 @@ declare %public function cx:complex(
                   <item>
                      <p>If an initializing expression is present in an <nt def="prod-xquery40-LabeledFieldDecl">LabeledFieldDecl<!--$spec = xquery40--></nt>, it must
        follow the rules for the initializing expression of a parameter in a function declaration,
-       given in <specref ref="id-function-parameters"/>. In particular, if any field has an initializing
-       expression then all following fields must have an initializing expression <errorref class="ST" code="0148"/>.</p>
+       given in <specref ref="id-function-parameters"/>.</p>
                   </item>
                   <item>
                      <p>The initializing expression of a field must not depend on the <termref def="dt-focus"/>.</p>
@@ -29587,8 +29626,8 @@ declare %public function cx:complex(
                   <item>
                      <p>The body of the function is equivalent to 
          a <nt def="doc-xquery40-MapConstructor">MapConstructor<!--$spec = xquery40--></nt>
-           containing one <nt def="prod-xquery40-MapConstructorEntry">MapConstructorEntry<!--$spec = xquery40--></nt> for each non-static 
-           field of the record type,
+           containing one <nt def="prod-xquery40-MapConstructorEntry">MapConstructorEntry<!--$spec = xquery40--></nt> for each non-fixed
+           field of the record type, in their declared order,
            in the form <code nobreak="false">"<var>N</var>": $<var>N</var>
                         </code>, where <var>N</var> is the field name.
        The map that results from evaluation of this expression is implicitly coerced to the result
@@ -29596,6 +29635,9 @@ declare %public function cx:complex(
                      <p>If any supplied parameter or initializing expression delivers a value that cannot be coerced
          to the required type of the relevant field, a type error is raised in the normal way. The type
          error may be raised statically or dynamically.</p>
+                     <p>If the resulting record does not <termref def="dt-integrity-constraint-satisfied">satisfy</termref>
+         the <xtermref spec="DM40" ref="dt-integrity-constraint"/> of the record type, a dynamic error is raised
+         <errorref class="DY" code="0157"/>.</p>
                   </item>
                </ulist>
             </div3>
@@ -29611,24 +29653,16 @@ declare %public function cx:complex(
         <errorref class="ST" code="0155"/>.</p>
                <p>The fields of the derived record type are the fields of the base record type, in their declared order
         (including fields that the base record type itself inherits), followed by the fields in the
-        declaration. All rules in <specref ref="id-named-record-types"/> that refer to the fields of a labeled record type,
-        including the requirement for distinct names and the derivation of the constructor function,
-        apply to this combined list, with two exceptions:</p>
-               <ulist>
-                  <item>
-                     <p>The rule that a field with an initializing expression must only be followed by fields
-          with an initializing expression <errorref class="ST" code="0148"/> applies to the fields in the
-          declaration only.</p>
-                  </item>
-                  <item>
-                     <p>A field in the declaration may have the same name as a field of the base record type
+        declaration. All rules that refer to the fields of a labeled record type,
+        including the requirement for distinct names, the derivation of the constructor function
+        (see <specref ref="id-named-record-types"/>), the <termref def="dt-coercion-rules"/>, and the rules
+        for casting (see <specref ref="casting-to-record"/>), apply to this combined list.</p>
+               <p>As an exception, a field in the declaration may have the same name as a field of the base record type
           if both fields are declared <code nobreak="false">%fixed</code>. The field then replaces the inherited field
           at its position, and its initializing expression supplies the value of the field in instances
           of the derived record type. If no type is declared for the field, it has the declared type
           of the inherited field; otherwise, its declared type must be a subtype of the declared type of the
           inherited field <errorref class="ST" code="0155"/>.</p>
-                  </item>
-               </ulist>
                <p>A labeled record type must not extend itself, either directly or
         indirectly <errorref class="ST" code="0155"/>.</p>
                <p>The derived record type is a <termref def="dt-subtype"/> of the base record type; see
@@ -29643,7 +29677,8 @@ declare %public function cx:complex(
                <eg xml:space="preserve">declare record geo:point(x as xs:double, y as xs:double);
 declare record geo:point3d extends geo:point(z as xs:double := 0);</eg>
                <p>the constructor function of <code nobreak="false">geo:point3d</code> is equivalent to:</p>
-               <eg xml:space="preserve">declare function geo:point3d($x as xs:double,
+               <eg xml:space="preserve">declare function geo:point3d(
+  $x as xs:double,
   $y as xs:double,
   $z as xs:double := 0
 ) as geo:point3d {
@@ -29656,17 +29691,59 @@ geo:point3d(1, 2)?z = 0
 not(geo:point(1, 2) instance of geo:point3d)</eg>
                <p>A declaration that adds a field without an initializing expression:</p>
                <eg xml:space="preserve">declare record geo:place extends geo:point3d(name as xs:string);</eg>
-               <p>results in a constructor function with the parameters <code nobreak="false">$x</code>, <code nobreak="false">$y</code>,
-        <code nobreak="false">$name</code> and <code nobreak="false">$z</code>, in this order, so that <code nobreak="false">geo:place(1, 2, "Origin")</code>
-        returns <code nobreak="false">{ "x": 1e0, "y": 2e0, "z": 0e0, "name": "Origin" }</code>, and
-        <code nobreak="false">geo:place(1, 2, "Origin", 5)</code> returns <code nobreak="false">{ "x": 1e0, "y": 2e0, "z": 5e0, "name": "Origin" }</code>:
-        the order of the arguments differs from the order of the entries.</p>
+               <p>results in a constructor function in which an optional parameter is followed by a required parameter:</p>
+               <eg xml:space="preserve">declare function geo:place(
+  $x as xs:double,
+  $y as xs:double,
+  $z as xs:double := 0,
+  $name as xs:string
+) as geo:place {
+  { "x": $x, "y": $y, "z": $z, "name": $name }
+};</eg>
+               <p>If no value is supplied for <code nobreak="false">$z</code>, the value of <code nobreak="false">$name</code> must be supplied
+        using a keyword argument:</p>
+               <ulist>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:place(1, 2, 5, "Origin")</code> returns
+          <code nobreak="false">{ "x": 1e0, "y": 2e0, "z": 5e0, "name": "Origin" }</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:place(1, 2, name := "Origin")</code> returns
+          <code nobreak="false">{ "x": 1e0, "y": 2e0, "z": 0e0, "name": "Origin" }</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:place(1, 2, "Origin")</code> raises a static error
+          <errorref class="ST" code="0017"/>, as no value is supplied for <code nobreak="false">$name</code>.</p>
+                  </item>
+               </ulist>
+               <note>
+                  <p>For record types with more than two or three fields, it is good practice to call
+        the constructor function with keyword arguments.</p>
+               </note>
                <p>A derived record type that declares no fields of its own, but an integrity constraint,
         restricts the values of its base record type. With the declaration:</p>
                <eg xml:space="preserve">declare record geo:unit-point extends geo:point() where ?x × ?x + ?y × ?y = 1;</eg>
-               <p>the call <code nobreak="false">geo:unit-point(0, 1)</code> returns a record that is an instance of both
-        <code nobreak="false">geo:unit-point</code> and <code nobreak="false">geo:point</code>, whereas <code nobreak="false">geo:unit-point(1, 1)</code>
-        fails.</p>
+               <p>the following results are obtained:</p>
+               <ulist>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:unit-point(0, 1)</code> returns a record that is an instance of both
+          <code nobreak="false">geo:unit-point</code> and <code nobreak="false">geo:point</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">geo:unit-point(1, 1)</code> raises a dynamic error
+          <errorref class="DY" code="0157"/>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">try { geo:unit-point(1, 1) } catch err:XPDY0157 { 'invalid' }</code> returns
+          <code nobreak="false">"invalid"</code>.</p>
+                  </item>
+               </ulist>
                <p>Fixed fields are inherited along with all other fields. Redeclaring a fixed field allows
         a <termref def="dt-method"/> to behave differently for records of the derived record type:</p>
                <eg xml:space="preserve">declare record geo:shape(
@@ -29680,8 +29757,28 @@ declare record geo:square extends geo:shape(
   side as xs:double,
   %fixed area := fn { ?side × ?side }
 );</eg>
-               <p>The expression <code nobreak="false">(geo:circle(1), geo:square(2)) =?&gt; area()</code> returns
-        <code nobreak="false">(3.141592653589793e0, 4e0)</code>.</p>
+               <p>The following results are obtained:</p>
+               <ulist>
+                  <item>
+                     <p>
+                        <code nobreak="false">(geo:circle(1), geo:square(2)) =?&gt; area()</code> returns
+          <code nobreak="false">(3.141592653589793e0, 4e0)</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">(geo:circle(1) coerce as geo:shape) =?&gt; area()</code> returns
+          <code nobreak="false">3.141592653589793e0</code>.</p>
+                  </item>
+                  <item>
+                     <p>
+                        <code nobreak="false">(geo:circle(1) cast as geo:shape) =?&gt; area()</code> returns
+          <code nobreak="false">0e0</code>.</p>
+                  </item>
+               </ulist>
+               <p>Coercing a record to a base record type returns it unchanged, whereas casting creates a
+        record of the base type with the values of its fixed fields. Conversely, a record of a base
+        record type can be coerced or cast to a derived record type; the fixed fields of the result
+        then take the values of the derived record type.</p>
             </div3>
             <div3 id="id-functions-as-fields">
                <head>Using Methods in Records</head>
@@ -36241,14 +36338,10 @@ It is a static error if the name of a feature in
          type in a <nt def="LocalUnionType">LocalUnionType</nt> is not a 
          <termref def="dt-generalized-atomic-type"/>.</p>
       </error>-->
-            <error spec="XQ"
-                   role="xquery"
-                   code="0148"
-                   class="ST"
-                   type="static">
-               <p>It is a <termref def="dt-static-error">static error</termref> if an optional parameter
+            <!--<error spec="XQ" role="xquery" code="0148" class="ST" type="static">
+         <p>It is a <termref def="dt-static-error">static error</termref> if an optional parameter
             in a function declaration is followed by a parameter that does not have a default value.</p>
-            </error>
+      </error>-->
             <error spec="XQ"
                    role="xquery"
                    code="0149"
@@ -36307,6 +36400,12 @@ It is a static error if the name of a feature in
                <p>An implementation that does not provide the <termref def="dt-arithmetic-mode-decimal-feature"/>
                   <rfc2119>must</rfc2119> raise a static error if the declaration 
             <code nobreak="false">declare option arithmetic-mode "decimal"</code> is encountered in the query prolog.</p>
+            </error>
+            <error spec="XP" code="0157" class="DY" type="dynamic">
+               <p>It is a <termref def="dt-dynamic-error">dynamic error</termref> if a map that is
+            constructed as an instance of a <termref def="dt-labeled-record-type"/> does not
+            <termref def="dt-integrity-constraint-satisfied">satisfy</termref> the
+            <xtermref spec="DM40" ref="dt-integrity-constraint"/> of the record type.</p>
             </error>
          </error-list>
       </div1>
