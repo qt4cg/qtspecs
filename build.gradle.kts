@@ -1244,6 +1244,9 @@ for (grammar in listOf("xpath40", "xquery40", "xslt40-patterns")) {
 // You need a Saxon license key with the DMK feature to usefully run this task.
 tasks.register<XsdValidate>("updateSEF") {
   dependsOn("saxon_config")
+  inputs.file(layout.projectDirectory.file("specifications/xpath-functions-40/src/fos.xsd"))
+  outputs.file(layout.projectDirectory.file("specifications/xpath-functions-40/src/fos.scm"))
+  outputs.file(layout.buildDirectory.file("tmp/valid/sef.marker"))
   schema = layout.projectDirectory.file("specifications/xpath-functions-40/src/fos.xsd")
   result = layout.buildDirectory.file("tmp/valid/sef.marker")
   options = listOf(
