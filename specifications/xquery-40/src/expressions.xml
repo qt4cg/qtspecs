@@ -249,8 +249,7 @@ Each XNode has a unique <term>node identity</term>, a <term>typed value</term>, 
 For a given element, one namespace binding may have an empty prefix; the URI of this namespace binding is 
 referred to as the <termref def="dt-default-in-scope-namespace"/> for the element.</p>
       <p>The <termref def="dt-in-scope-namespaces"/> of an element node are also represented by a collection of namespace nodes (see <xspecref spec="DM40" ref="NamespaceNode"/>),
-         which are selected by the <code>namespace</code> axis (see <specref ref="axes"/>).<phrase role="xpath"> A host language
-         that does not support the namespace axis need not represent namespace bindings in the form of nodes.</phrase></p>
+         which are selected by the <code>namespace</code> axis (see <specref ref="axes"/>).</p>
          
          <p><termdef id="dt-default-in-scope-namespace" term="default in-scope namespace">The <term>default in-scope namespace</term>
          of an element node</termdef> is the namespace URI to which the empty prefix is bound in the element’s 
@@ -2452,6 +2451,11 @@ phase</termref> (see Figure 1).  During the static analysis phase, <termref
             <p>Within each phase, an implementation is free to use any
 strategy or algorithm whose result conforms to the
 specifications in this document.</p>
+            
+            <note><p>Although static analysis and dynamic evaluation are described here as separate phases of processing, 
+                  there is no implication that one phase must finish completely before the other starts. For example, the 
+                  dynamic evaluation of constant subexpressions might be performed eagerly during parsing, 
+                  while the static type analysis of a function might be deferred until the function is first called.</p></note>
 
             <div4 id="id-static-analysis">
                <head>Static Analysis Phase</head>
@@ -2630,8 +2634,7 @@ data (step DQ4), and on the <termref
                it is already an <code>xs:decimal</code>, but the rules for casting and constructors require its type annotation to be changed
                as requested.</p>
                
-               <p diff="chg" at="B">If an operand of an expression does not have a <termref def="dt-dynamic-type"
-                     >dynamic type</termref> that is a <termref def="dt-subtype"/> of the type
+               <p diff="chg" at="B">If the result of evaluating an expression is not an instance of the static type
                   required for that operand, and if no coercion is possible to the required type (see <specref ref="id-coercion-rules"/>),
                   then a <termref def="dt-type-error">type error</termref> is
                   raised (generally <errorref class="TY" code="0004"/>, but subject to the rules for the specific expression).</p>
@@ -3563,6 +3566,10 @@ would raise an error because it has an <code>id</code> child whose value is not 
                such function calls are entirely <termref def="dt-implementation-defined"/>. Processors <rfc2119>may</rfc2119>
                choose to reference the rules for <termref def="dt-guarded"/> expressions when defining the behavior
                of such function calls, but this is outside the scope of the language specification.</p>
+               
+               <p>Many of the functions defined in the optional EXPath File Module <bibref ref="expath-file-40"/>
+               have side effects. An implementatation that chooses to offer this library will need to document how this
+               is handled: the specification of the library includes some guidance on this topic.</p>
             </note>
             
  
@@ -4705,7 +4712,7 @@ types</term> (such as <code>xs:integer</code>) and function types
          
          <p>In most cases, the set of items matched by an item type consists either
          exclusively of <termref def="dt-atomic-item">atomic items</termref>,
-         exclusively of <termref def="dt-GNode">generic nodes</termref>,
+         exclusively of <termref def="dt-GNode">GNodes</termref> (that is, XNodes or JNodes),
          or exclusively of <xtermref spec="DM40" ref="dt-function-item">function items</xtermref>.
          Exceptions include the generic types <code>item()</code>, which matches all items, <code>xs:error</code>,
          which matches no items, and <termref def="dt-choice-item-type">choice item types</termref>,
@@ -4958,8 +4965,12 @@ types</term> (such as <code>xs:integer</code>) and function types
                      types are <code>xs:QName</code>, <code>xs:NOTATION</code>, types
                      derived by restriction from <code>xs:QName</code> or
                      <code>xs:NOTATION</code>, list types that have a namespace-sensitive
-                     item type, and union types with a namespace-sensitive type in their
-                     transitive membership.</termdef>
+                     item type, union types with a namespace-sensitive type in their
+                     transitive membership, and any map type, array type, or record type
+                     that references a namespace-sensitive type. Function types whose signature references
+                     a namespace-sensitive type are not classed as namespace-sensitive,
+                     because there are no operations involving such function types that are sensitive
+                     to the namespace context.</termdef>
                </p>
                
                
@@ -4976,6 +4987,11 @@ types</term> (such as <code>xs:integer</code>) and function types
                      >type error</termref>
                   <xerrorref spec="FO40" class="NS" code="0004"
                   /> if the namespace bindings for the result cannot be determined. </p>
+               
+               <p>Casting (of strings or <code>xs:untypedAtomic</code> values) to namespace-sensitive
+               types is permitted, and uses the namespace bindings in the static context of the cast
+               operation. By contrast, coercion of strings and <code>xs:untypedAtomic</code> values 
+               to namespace-sensitive types is not allowed <errorref class="TY" code="0117"/>.</p>
             </div3>
             <div3 id="id-choice-item-types">
                <head>Choice Item Types</head>
@@ -6481,8 +6497,9 @@ name.</p>
 		             around XML element names. JSON has no direct equivalent of XML’s element names; matching a JSON object
 		             such as <code>{ longitude: 130.2, latitude: 53.4 }</code> relies instead on recognizing the property
 		             names appearing in the object. XSLT 4.0, by integrating record types into pattern matching syntax,
-		             allows such an object to be matched with a pattern of the form 
-		                <code>match="~record(longitude, latitude)"</code></p>
+		             allows such an object to be matched with a map pattern of the form 
+		                <code>match="map{longitude, latitude}"</code> or a labeled record pattern
+                  such as <code>match="record(geo:position)"</code></p>
                </note>
                   
                   <note role="xquery"><p>Like any other item type, a simple record type can be given an alias
@@ -8521,7 +8538,7 @@ declare record person(
                               are applied to <var>J</var> recursively
                               with <var>R</var> set to each of the alternatives in the
                               choice or union item type, in order, until an alternative is found that
-                              does not result in a type error; a type error is raised
+                              does not raise an error; an error is raised
                               only if all alternatives fail.</p>
                            <p>The error code used in the event of failure 
                               should be the error code arising from the
@@ -10556,7 +10573,11 @@ At evaluation time, the value of a variable reference is the value to which the 
          <note><p>The grammar for postfix expressions is defined here in a way designed
          to link clearly to the semantics of the different kinds of expression. For parsing
          purposes, the equivalent production rule:</p>
-         <eg>PostfixExpr := PrimaryExpr (Predicate | PositionalArgumentList | Lookup | "=?>" NCName MethodArgumentList)*</eg>
+         <eg>PostfixExpr := PrimaryExpr (
+                       Predicate | 
+                       PositionalArgumentList | 
+                       Lookup | 
+                       "=?>" NCName MethodArgumentList)*</eg>
          <p>(similar to the rule used in XPath 3.1) is probably more convenient.</p></note>
          
       </div2>
@@ -14623,16 +14644,14 @@ last <code>chapter</code> or <code>appendix</code> child of the context node.</p
                         >axis step</termref>, the default axis is
     <code>child</code>, with two exceptions:
 
-    (1) if the <nt
+    (a) if the <nt
                         def="NodeTest">NodeTest</nt> in an axis step contains an 
                      <nt def="AttributeNodeType">AttributeNodeType</nt> or <nt def="SchemaAttributeNodeType">SchemaAttributeNodeType</nt> then the
     default axis is <code>attribute</code>;     
-    (2) if the <nt
+    (b) if the <nt
                         def="NodeTest">NodeTest</nt> in an axis step is a <nt
                         def="NamespaceNodeType"/>
-                     then the default axis is <code>namespace</code><phrase role="xpath">, but in an implementation that does not support
-    the namespace axis, a static error is raised <errorref
-                           class="ST" code="0010"/></phrase>.
+                     then the default axis is <code>namespace</code>.
 
     For example, the path expression <code role="parse-test"
                         >section/para</code> is an abbreviation for <code role="parse-test"
@@ -14648,8 +14667,7 @@ last <code>chapter</code> or <code>appendix</code> child of the context node.</p
                         role="parse-test"
                         >child::section/attribute::attribute(id)</code>. Note
     that the latter expression contains both an axis specification and
-    a <termref
-                        def="dt-node-test">node test</termref>.</p>
+    a <termref def="dt-node-test">node test</termref>.</p>
                   
                   <p>Similarly, within a JTree rooted at an array, the expression <code>./1/parts/2/part-no</code>
                   gets the first member of the top-level array (presumably a map), then the <code>"parts"</code>
@@ -24661,7 +24679,7 @@ matching</termref>; otherwise it returns <code>false</code>. For example:</p>
             enum("red", "green", "blue")</code> returns false.</p>
             
             <p>On such occasions, a <code>castable as</code> test may be more appropriate:
-            see <specref ref="id-castable"/></p></note>
+            see <specref ref="id-castable"/>.</p></note>
          </div3>
 
          <div3 id="id-typeswitch" role="xquery">
